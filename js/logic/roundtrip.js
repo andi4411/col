@@ -540,12 +540,15 @@ export function locateClimbsOnRoute(profile, orderedClimbs) {
       // andere Auffahrt gewählt (climbSides.js): ganze Auffahrt vom Tal messen, wie bei der Auswahl
       wholeAscent: Boolean(climb.wholeAscent || climb.sideIndex > 0),
       sideLabel: climb.sideLabel ?? null,
+      // fester Startpunkt aus der eigenen Liste (climbSides.js): dort beginnt der Anstieg auch auf der Runde
+      fixedFoot: climb.fixedFoot ?? (climb.startSource === 'list' ? climb.line?.[0]?.slice(0, 2) : null) ?? null,
     };
     if (nearestIndex === -1 || nearestDist > 300) {
       found.push({ ...base, missing: true, category: climb.category });
       continue;
     }
-    const segment = base.wholeAscent ? wholeAscentSegment(profile, nearestIndex) : climbSegmentEndingAt(profile, nearestIndex);
+    let segment = base.wholeAscent ? wholeAscentSegment(profile, nearestIndex) : climbSegmentEndingAt(profile, nearestIndex);
+    if (base.fixedFoot) segment = withFixedFoot(profile, segment, base.fixedFoot);
     const stats = measureClimb(profile, segment);
     if (!stats) {
       found.push({ ...base, missing: true, category: climb.category });
@@ -588,4 +591,19 @@ function wholeAscentSegment(profile, nearIndex) {
   } finally {
     CLIMB_DETECTION.dipToleranceM = savedDip;
   }
+}
+
+// Anstieg mit festem Startpunkt (eigene Liste): Fuß = Routenpunkt am nächsten zu diesem Punkt vor dem Gipfel,
+// wenn die Runde dort (≤ 150 m) vorbeiführt; sonst bleibt der gemessene Fuß.
+function withFixedFoot(profile, segment, [lat, lon]) {
+  let best = -1;
+  let bestDist = 150;
+  const fromDist = profile[segment.endIndex].dist - 30000; // nur die letzten 30 km vor dem Gipfel (Runde kann woanders vorbeiführen)
+  for (let i = 0; i < segment.endIndex; i++) {
+    if (profile[i].dist < fromDist) continue;
+    const d = distanceM(profile[i].lat, profile[i].lon, lat, lon);
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  if (best < 0) return segment;
+  return { ...segment, startIndex: best, start: profile[best] };
 }

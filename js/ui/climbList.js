@@ -185,6 +185,13 @@ function sidesPanel(climb, info, handlers) {
     const stats = document.createElement('span');
     stats.textContent = `${formatKm(side.lengthM)} · ${nf0.format(side.gainM)} Hm · Ø ${nf1.format(side.avgGradient)} % · max. ${nf1.format(side.maxGradient)} % · ab ${nf0.format(side.startEle)} m`;
     text.append(title, stats);
+    // Woher der Startpunkt stammt (feste Startpunkte statt Suche aus Himmelsrichtungen)
+    const sourceText = { list: 'Startpunkt aus deiner Liste', directory: 'Talort aus der Anstiege-Liste', wikipedia: 'Talort laut Wikipedia' }[side.startSource];
+    if (sourceText) {
+      const source = document.createElement('span');
+      source.textContent = sourceText;
+      text.appendChild(source);
+    }
     if (side.surface?.unpavedM >= 100) {
       const gravel = document.createElement('span');
       gravel.textContent = `davon ${formatKm(side.surface.unpavedM)} Schotter/unbefestigt`;

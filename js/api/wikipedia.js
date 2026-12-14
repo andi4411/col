@@ -75,3 +75,38 @@ function tidy(text) {
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
+
+// Talorte eines Passes aus der Infobox des deutschen Wikipedia-Artikels (Felder ORT1, ORT2 …), z. B.
+// Stilfser Joch → ["Prad am Stilfserjoch", "Bormio"]. Der Artikel muss wie oben zum Namen passen und
+// nahe an der Passhöhe liegen (≤ maxDistanceM). Nur Infobox Pass – Berge wie der Auerberg haben keine Talorte.
+// Ergebnis: { title, url, towns: [...] } oder null
+export async function passValleyTowns(name, point, maxDistanceM = 3000) {
+  const article = await findArticleNear(name, point, maxDistanceM);
+  if (!article) return null;
+  const cacheKey = `wikitowns:v1:${article.title}`;
+  const cached = readCache(cacheKey);
+  if (cached !== null) return cached.result;
+
+  const data = await query({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: article.title });
+  const text = data.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content || '';
+  let result = null;
+  const start = text.indexOf('{{Infobox Pass');
+  if (start >= 0) {
+    const box = text.slice(start, start + 6000);
+    const towns = [];
+    for (const match of box.matchAll(/\|\s*ORT\d+\s*=\s*([^\n|]*(?:\|[^\n\]]*\]\][^\n|]*)?)/g)) {
+      const town = cleanWikiText(match[1]);
+      if (town && !towns.includes(town)) towns.push(town);
+    }
+    if (towns.length) result = { title: article.title, url: article.url, towns };
+  }
+  writeCache(cacheKey, { result });
+  return result;
+}
+
+// [[Kematen in Tirol|Kematen]] → "Kematen in Tirol" (Linkziel = eindeutiger Ortsname), Vorlagen/Fußnoten weg
+function cleanWikiText(raw) {
+  const link = raw.match(/\[\[([^\]|]+)/);
+  const text = link ? link[1] : raw;
+  return text.replace(/<ref[^>]*>.*?<\/ref>|<ref[^>]*\/>|\{\{[^}]*\}\}|<[^>]+>|'''?/g, '').trim();
+}

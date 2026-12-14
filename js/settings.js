@@ -273,6 +273,11 @@ export const CLIMB_SIDES = {
   footDipMinDropM: 3,
   footCheckLengthM: 500,
   footMinGradientPercent: 4,
+  // Feste Startpunkte (eigene Liste data/auffahrten-startpunkte.json, Talorte aus Verzeichnis-Liste oder Wikipedia):
+  // Talort höchstens so weit von der Passhöhe (sonst gleichnamiger Ort woanders); ein fester Startpunkt auf deiner
+  // Straße ersetzt „deine Anfahrt“, wenn er mind. diesen Anteil ihrer Höhenmeter hat.
+  maxTownDistanceKm: 45,
+  knownMinGainShare: 0.8,
   // Farben der Auffahrten (Karte und Liste), in dieser Reihenfolge
   colors: ['#e3b505', '#2a5590', '#2e9e5b', '#1b2a41', '#c2453a', '#8e5bb5'],
   colorNames: ['gelb', 'blau', 'grün', 'schwarz', 'rot', 'lila'],

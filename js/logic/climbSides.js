@@ -8,7 +8,8 @@
 
 import { CLIMB_SIDES, CLIMB_DETECTION, BIKE_TYPES, DEFAULT_BIKE_TYPE } from '../settings.js';
 import { routeWithElevation } from '../api/ors.js';
-import { placeInfoAt } from '../api/geocode.js';
+import { placeInfoAt, searchPlaces } from '../api/geocode.js';
+import { passValleyTowns } from '../api/wikipedia.js';
 import { analyseApproach } from './climbs.js';
 import { distanceM } from './profile.js';
 import { categoryFor, categoryRank } from './categories.js';
@@ -87,6 +88,68 @@ async function wholeAscentFromYourRoute(config, climb, bike, bikeKey) {
   return side;
 }
 
+// Führt Auffahrt a über deinen Anfahrtspunkt (500 m unterhalb des Fußes von p)?
+function viaApproach(a, p) {
+  if (!p.approachPoint) return false;
+  const [lat, lon] = p.approachPoint;
+  return a.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= CLIMB_SIDES.sameRoadToleranceM);
+}
+
+// Feste Startpunkte: eigene Liste (data/auffahrten-startpunkte.json) und Talorte aus der Liste des
+// Anstiege-Verzeichnisses (data/anstiege-liste.json). Einmal laden, dann im Speicher.
+let startListsPromise = null;
+function loadStartLists() {
+  if (!startListsPromise) {
+    const get = (url) => fetch(url, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    startListsPromise = Promise.all([get('data/auffahrten-startpunkte.json'), get('data/anstiege-liste.json')])
+      .then(([points, directory]) => ({ points, towns: directory.auffahrten || {} }));
+  }
+  return startListsPromise;
+}
+
+// Auffahrten ab festen Startpunkten messen. Reihenfolge der Quellen:
+// 1. eigene Liste: genauer Punkt (+ Punkte auf der Straße); der Anstieg beginnt genau dort (fromStart)
+// 2. Talorte aus der Verzeichnis-Liste, sonst aus der Wikipedia-Infobox (ORT1, ORT2 …): Ort per Ortssuche,
+//    dann die ganze Auffahrt wie bei der Suche (Fuß wird verfeinert, Ortsmitte liegt oft im flachen Tal)
+// Gleiche Straße zweimal (z. B. Talort = eigener Startpunkt) zählt einmal (der erste bleibt).
+async function knownStartSides(config, climb, bike, onProgress) {
+  const { points, towns } = await loadStartLists();
+  const qid = climb.quaeldichId;
+  const result = [];
+  const add = (side) => {
+    if (side && !result.some((s) => sameRoad(s, side))) result.push(side);
+  };
+
+  for (const p of (qid && points[qid]) || []) {
+    onProgress(`Miss Auffahrt ab ${p.name} …`);
+    const via = (p.ueber || []).map(([lat, lon]) => ({ lat, lon }));
+    const side = await measureFrom(config, climb, { lat: p.lat, lon: p.lon }, bike, null, via, { fromStart: true });
+    if (side) add(Object.assign(side, { footPlace: p.name, startSource: 'list' }));
+  }
+
+  let names = (qid && towns[qid]) || null;
+  let source = 'directory';
+  if (!names) {
+    const wiki = await passValleyTowns(climb.name, { lat: climb.lat, lon: climb.lon }).catch(() => null);
+    names = wiki?.towns || null;
+    source = 'wikipedia';
+  }
+  for (const name of names || []) {
+    onProgress(`Miss Auffahrt ab ${name} (Talort${source === 'wikipedia' ? ' laut Wikipedia' : ''}) …`);
+    let place = null;
+    try {
+      const places = await searchPlaces(config, name, { lat: climb.lat, lon: climb.lon });
+      place = places.find((pl) => distanceM(pl.lat, pl.lon, climb.lat, climb.lon) <= CLIMB_SIDES.maxTownDistanceKm * 1000);
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error;
+    }
+    if (!place) continue; // Ort nicht (nahe genug) gefunden → diese Auffahrt fehlt einfach
+    const side = await measureFrom(config, climb, place, bike);
+    if (side) add(Object.assign(side, { footPlace: name.split(',')[0].trim(), startSource: source }));
+  }
+  return result;
+}
+
 // Höhenmeter, die a auf Straßenstücken sammelt, die nicht auf der Linie von b liegen
 function hasOwnClimb(a, b) {
   const tol = CLIMB_SIDES.sameRoadShareToleranceM;
@@ -130,7 +193,7 @@ function blockPoint(side, others) {
 }
 
 // Auffahrt aus einem Ausgangspunkt messen (oder null). avoid: GeoJSON-MultiPolygon gesperrter Stellen
-async function measureFrom(config, climb, origin, bike, avoid = null, via = []) {
+async function measureFrom(config, climb, origin, bike, avoid = null, via = [], segmentOptions = { ignoreDips: true }) {
   const pass = { id: climb.id, osmId: climb.osmId ?? null, name: climb.name, lat: climb.lat, lon: climb.lon };
   let route;
   try {
@@ -146,7 +209,7 @@ async function measureFrom(config, climb, origin, bike, avoid = null, via = []) 
   CLIMB_DETECTION.dipToleranceM = CLIMB_SIDES.dipToleranceM;
   let result;
   try {
-    result = analyseApproach(pass, route, bike, { ignoreDips: true });
+    result = analyseApproach(pass, route, bike, segmentOptions);
   } finally {
     CLIMB_DETECTION.dipToleranceM = savedDip;
   }
@@ -163,11 +226,12 @@ async function measureFrom(config, climb, origin, bike, avoid = null, via = []) 
 export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE, onProgress = () => {}) {
   const bike = BIKE_TYPES[bikeType] || BIKE_TYPES[DEFAULT_BIKE_TYPE];
   const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
-  const cacheKey = `sides:v9:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
+  const cacheKey = `sides:v10:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
   let found = readCache(cacheKey);
 
   if (!found) {
-    found = [];
+    // Zuerst die festen Startpunkte (eigene Liste, Talorte aus Verzeichnis-Liste oder Wikipedia)
+    found = await knownStartSides(config, climb, bike, onProgress);
     const steps = CLIMB_SIDES.bearings;
     const rounds = 1 + CLIMB_SIDES.blockRounds;
     for (let round = 0; round < rounds; round++) {
@@ -193,7 +257,8 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
         // Schon bekannt: nur ersetzen, wenn die neue Variante besser ist (asphaltiert, dann vollständiger)
         const same = found.findIndex((f) => sameRoad(f, side));
         if (same >= 0) {
-          if (isBetter(side, found[same], bike)) {
+          // feste Startpunkte (startSource) werden nie durch eine gesuchte Variante ersetzt
+          if (!found[same].startSource && isBetter(side, found[same], bike)) {
             found[same] = side;
             newInRound++;
           }
@@ -206,6 +271,7 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
     }
     // Ort am Fuß (nur zur Beschriftung)
     for (const side of found) {
+      if (side.startSource) continue; // Name steht schon fest
       const [lat, lon] = side.line[0];
       try {
         const info = await placeInfoAt(config, lat, lon);
@@ -235,11 +301,25 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
   // Kreuzung).
   // Zuerst die ganze Auffahrt genau über deine Straße: gemessen ab approachFarPoint (10 km unterhalb deines
   // Fußes auf deiner Route) – die Suche aus festen Himmelsrichtungen findet diese Straße nicht immer.
-  const yours = fuller || startOnClimb ? null : await wholeAscentFromYourRoute(config, climb, bike, bikeKey);
+  const yours = fuller || startOnClimb || usable.some((s) => s.startSource && viaApproach(s, climb))
+    ? null : await wholeAscentFromYourRoute(config, climb, bike, bikeKey);
   const yoursUsable = yours && !(bike.pavedOnly && !isRoadBikeSurface(yours.surface))
     && yours.avgGradient >= CLIMB_SIDES.minAvgGradient
     && yours.gainM >= CLIMB_SIDES.fullerGainFactor * climb.gainM;
-  const extension = fuller || !yoursUsable ? null : yours;
+  // Ein fester Startpunkt auf deiner Straße hat Vorrang (führt über deinen Anfahrtspunkt oder beginnt auf bzw.
+  // unter deinem Stück): dann heißt „deine Anfahrt“ z. B. „ab Bernbeuren“ und beginnt genau dort.
+  // Rangfolge: 1. führt über deinen Anfahrtspunkt, 2. beginnt auf deinem Stück, 3. dein Fuß liegt auf ihr – das
+  // aber nur, wenn sie nicht viel größer ist (sonst wäre dein Stück bloß die gemeinsame Gipfelstraße).
+  const rank = (s) => {
+    if (viaApproach(s, climb)) return 1;
+    if (footOn(s, climb)) return 2;
+    if (footOn(climb, s) && s.gainM < CLIMB_SIDES.fullerGainFactor * climb.gainM) return 3;
+    return 0;
+  };
+  const knownOnYourRoad = fuller ? null : usable
+    .filter((s) => s.startSource && s.gainM >= CLIMB_SIDES.knownMinGainShare * climb.gainM && rank(s) > 0)
+    .sort((a, b) => rank(a) - rank(b) || b.gainM - a.gainM)[0];
+  const extension = fuller ? null : (knownOnYourRoad || (yoursUsable ? yours : null));
   const own = extension
     ? { ...extension, isSearchSide: true, extendsSearch: true, wholeAscent: true }
     : { ...climb, isSearchSide: true };

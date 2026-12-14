@@ -236,12 +236,15 @@ export function measureClimb(profile, segment) {
 // ersten flachen Kilometer (bzw. höchstens bis zum Tiefpunkt) – dort ist der Fuß.
 // Option ignoreDips (für „andere Auffahrten“): ohne Schritt 2 – die Auffahrt reicht bis zum tiefsten Punkt
 // (Gegenabfahrten bis dipToleranceM erlaubt), nur flache Kilometer am Fuß werden abgeschnitten (Schritt 4).
-export function climbSegmentEndingAt(profile, nearIndex, { ignoreDips = false } = {}) {
+export function climbSegmentEndingAt(profile, nearIndex, { ignoreDips = false, fromStart = false } = {}) {
   let endIndex = nearIndex;
   const nearDist = profile[nearIndex].dist;
   for (let i = 0; i < profile.length; i++) {
     if (Math.abs(profile[i].dist - nearDist) <= 300 && profile[i].ele > profile[endIndex].ele) endIndex = i;
   }
+
+  // Fester Startpunkt (eigene Liste): der Anstieg beginnt genau am Anfang der Route
+  if (fromStart) return { startIndex: 0, endIndex, start: profile[0], end: profile[endIndex] };
 
   // 1. Äußerste Grenze: rückwärts bis zum tiefsten Punkt (kleine Gegenanstiege toleriert)
   let lowestIndex = ignoreDips ? lowestWithDips(profile, endIndex) : endIndex;
