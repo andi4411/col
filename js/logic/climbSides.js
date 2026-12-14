@@ -1,0 +1,220 @@
+// Weitere Auffahrten eines Anstiegs („von welcher Seite will ich hoch?“) – beim Planen.
+//
+// Die Suche misst jeden Pass nur von der Seite, aus der man vom Start kommt. Auf Wunsch holt
+// diese Datei für EINEN Pass Radrouten aus mehreren Himmelsrichtungen zur Passhöhe
+// (CLIMB_SIDES in settings.js) und misst daraus die Auffahrten – mit demselben Verfahren wie
+// die Suche (analyseApproach). Liegen zwei Auffahrten großteils auf derselben Straße, zählen sie
+// einmal. Nichts wird geschätzt: Findet der Dienst keine Route, fehlt die Richtung einfach.
+
+import { CLIMB_SIDES, CLIMB_DETECTION, BIKE_TYPES, DEFAULT_BIKE_TYPE } from '../settings.js';
+import { routeWithElevation } from '../api/ors.js';
+import { placeInfoAt } from '../api/geocode.js';
+import { analyseApproach } from './climbs.js';
+import { distanceM } from './profile.js';
+import { categoryFor, categoryRank } from './categories.js';
+import { isRoadBikeSurface } from './surface.js';
+import { readCache, writeCache } from '../storage/cache.js';
+
+// Punkt in Himmelsrichtung bearing (Grad) und Entfernung distKm (Näherung)
+function pointAt(origin, bearingDeg, distKm) {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const dLat = (Math.cos(rad) * distKm) / 111.32;
+  const dLon = (Math.sin(rad) * distKm) / (111.32 * Math.cos((origin.lat * Math.PI) / 180));
+  return { lat: origin.lat + dLat, lon: origin.lon + dLon };
+}
+
+// Himmelsrichtung von a nach b als Wort („von Nordwesten“)
+const DIRECTIONS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
+function directionWord(from, to) {
+  const y = to.lon - from.lon;
+  const x = (to.lat - from.lat) / Math.cos((from.lat * Math.PI) / 180);
+  const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  return DIRECTIONS[Math.round(deg / 45) % 8];
+}
+
+// Beginnt Auffahrt a auf der Straße von Auffahrt b? (Fuß von a liegt nah an der Linie von b)
+function footOn(a, b) {
+  const [lat, lon] = a.line[0];
+  return b.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= CLIMB_SIDES.sameRoadToleranceM);
+}
+
+// Gleiche Auffahrt, wenn eine auf der anderen beginnt (nur kürzer/länger).
+// Dass sich zwei Auffahrten oben treffen, ist normal (gleicher Gipfel) und macht sie nicht gleich.
+// Sonst zählt: Hat JEDE der beiden ein eigenes Stück Straße (nicht auf der anderen) mit nennenswerten
+// Höhenmetern? Dann sind es zwei Auffahrten. Nur ein anderer Weg unten im flachen Tal (z. B. Umweg um eine
+// Sperrstelle oder Start auf einer Parallelstraße) macht noch keine eigene Auffahrt.
+function sameRoad(a, b) {
+  if (footOn(a, b) || footOn(b, a)) return true;
+  return !(hasOwnClimb(a, b) && hasOwnClimb(b, a));
+}
+
+// Höhenmeter, die a auf Straßenstücken sammelt, die nicht auf der Linie von b liegen
+function hasOwnClimb(a, b) {
+  const tol = CLIMB_SIDES.sameRoadShareToleranceM;
+  const own = a.line.map(([lat, lon]) => !b.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= tol));
+  let gain = 0;
+  for (let i = 1; i < a.line.length; i++) {
+    if (own[i] && own[i - 1]) gain += Math.max(0, a.line[i][2] - a.line[i - 1][2]);
+  }
+  return gain >= CLIMB_SIDES.minOwnGainM && gain >= CLIMB_SIDES.minOwnGainShare * a.gainM;
+}
+
+// Ist Variante a besser als die gleiche Auffahrt b? Rennrad: asphaltiert zuerst; dann mehr Höhenmeter
+// (vollständiger, z. B. Kühtai ab Oetz statt erst ab Ochsengarten).
+function isBetter(a, b, bike) {
+  if (bike.pavedOnly) {
+    const pa = isRoadBikeSurface(a.surface);
+    const pb = isRoadBikeSurface(b.surface);
+    if (pa !== pb) return pa;
+  }
+  return a.gainM > b.gainM;
+}
+
+// Kleines Rechteck (GeoJSON-Ring) um einen Punkt, halbe Kantenlänge halfM
+function boxAround(lat, lon, halfM) {
+  const dLat = halfM / 111320;
+  const dLon = halfM / (111320 * Math.cos((lat * Math.PI) / 180));
+  return [[[lon - dLon, lat - dLat], [lon + dLon, lat - dLat], [lon + dLon, lat + dLat], [lon - dLon, lat + dLat], [lon - dLon, lat - dLat]]];
+}
+
+// Sperrstelle für eine gefundene Auffahrt: ein Punkt im unteren/mittleren Teil ihrer Linie, der nicht
+// auf einer anderen bekannten Auffahrt liegt (gemeinsame Gipfelstraßen bleiben frei).
+function blockPoint(side, others) {
+  const n = side.line.length;
+  for (const share of CLIMB_SIDES.blockAtShares) {
+    const [lat, lon] = side.line[Math.min(n - 1, Math.round(share * (n - 1)))];
+    const shared = others.some((o) => o !== side
+      && o.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= CLIMB_SIDES.blockKeepFreeM));
+    if (!shared) return { lat, lon };
+  }
+  return null;
+}
+
+// Auffahrt aus einem Ausgangspunkt messen (oder null). avoid: GeoJSON-MultiPolygon gesperrter Stellen
+async function measureFrom(config, climb, origin, bike, avoid = null) {
+  const pass = { id: climb.id, osmId: climb.osmId ?? null, name: climb.name, lat: climb.lat, lon: climb.lon };
+  let route;
+  try {
+    // Ausgangspunkt liegt irgendwo im Gelände → auf die nächste Straße „einrasten“ lassen (-1 = beliebig weit)
+    route = await routeWithElevation(config, [{ ...origin, snapRadiusM: -1 }, { lat: climb.lat, lon: climb.lon }],
+      bike.orsProfile, { avoidPolygons: avoid });
+  } catch (error) {
+    if (error.status === 401 || error.status === 403 || error.status === 429) throw error;
+    return null; // aus dieser Richtung keine Route
+  }
+  // etwas mehr Gegengefälle erlauben (CLIMB_SIDES.dipToleranceM), danach wieder zurückstellen
+  const savedDip = CLIMB_DETECTION.dipToleranceM;
+  CLIMB_DETECTION.dipToleranceM = CLIMB_SIDES.dipToleranceM;
+  let result;
+  try {
+    result = analyseApproach(pass, route, bike, { ignoreDips: true });
+  } finally {
+    CLIMB_DETECTION.dipToleranceM = savedDip;
+  }
+  return result.skip ? null : result;
+}
+
+// Alle Auffahrten eines Anstiegs. climb = Anstieg aus der Suche (wird Auffahrt 1: „deine Anfahrt“).
+// Ergebnis: Liste von Auffahrten (gleiche Felder wie ein Anstieg) mit sideLabel, color, isSearchSide.
+//
+// Runde 1: aus jeder Himmelsrichtung die Straße, die der Routenplaner bevorzugt.
+// Weitere Runden: die schon gefundenen Auffahrten werden an einer Stelle unten gesperrt
+// (avoid_polygons) und dieselben Richtungen noch einmal gefragt – so kommen auch kleinere Straßen
+// heraus, die der Routenplaner sonst nie wählt (z. B. Hoher Peißenberg von Peißenberg durch den Wald).
+export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE, onProgress = () => {}) {
+  const bike = BIKE_TYPES[bikeType] || BIKE_TYPES[DEFAULT_BIKE_TYPE];
+  const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
+  const cacheKey = `sides:v8:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
+  let found = readCache(cacheKey);
+
+  if (!found) {
+    found = [];
+    const steps = CLIMB_SIDES.bearings;
+    const rounds = 1 + CLIMB_SIDES.blockRounds;
+    for (let round = 0; round < rounds; round++) {
+      // Sperrstellen: alle bisher bekannten Auffahrten (inkl. der aus der Suche)
+      let avoid = null;
+      if (round > 0) {
+        const known = [climb, ...found];
+        const boxes = known.map((s) => blockPoint(s, known)).filter(Boolean)
+          .map((p) => boxAround(p.lat, p.lon, CLIMB_SIDES.blockHalfSizeM));
+        if (boxes.length === 0) break;
+        avoid = { type: 'MultiPolygon', coordinates: boxes };
+      }
+      let newInRound = 0;
+      for (let i = 0; i < steps.length; i++) {
+        onProgress(`Suche Auffahrten: Runde ${round + 1} von ${rounds}, Richtung ${i + 1} von ${steps.length} …`);
+        let side = await measureFrom(config, climb, pointAt(climb, steps[i], CLIMB_SIDES.distanceKm), bike, avoid);
+        // Anstieg beginnt schon am Routenanfang → er ist vermutlich länger: von weiter weg noch einmal
+        if (side && side.startDistM < 300) {
+          const far = await measureFrom(config, climb, pointAt(climb, steps[i], CLIMB_SIDES.farDistanceKm), bike, avoid);
+          if (far) side = far;
+        }
+        if (!side) continue;
+        // Schon bekannt: nur ersetzen, wenn die neue Variante besser ist (asphaltiert, dann vollständiger)
+        const same = found.findIndex((f) => sameRoad(f, side));
+        if (same >= 0) {
+          if (isBetter(side, found[same], bike)) {
+            found[same] = side;
+            newInRound++;
+          }
+          continue;
+        }
+        found.push(side);
+        newInRound++;
+      }
+      if (newInRound === 0) break; // nichts Neues mehr → fertig
+    }
+    // Ort am Fuß (nur zur Beschriftung)
+    for (const side of found) {
+      const [lat, lon] = side.line[0];
+      try {
+        const info = await placeInfoAt(config, lat, lon);
+        side.footPlace = info?.place || null;
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) throw error;
+        side.footPlace = null;
+      }
+    }
+    writeCache(cacheKey, found);
+  }
+
+  // Auffahrt 1 = die aus der Suche (von deinem Start aus); weitere nur, wenn es eine andere Straße ist.
+  // Ausnahme: Liegt dein Start schon am Berg (Anstieg beginnt am Routenanfang, z. B. Start in Kühtai), ist
+  // „deine Anfahrt“ nur ein Reststück – dann ersetzt sie die vollständige Auffahrt auf derselben Straße.
+  const usable = found.filter((side) => !(bike.pavedOnly && !isRoadBikeSurface(side.surface))
+    && side.avgGradient >= CLIMB_SIDES.minAvgGradient);
+  const startOnClimb = climb.startDistM != null && climb.startDistM < 300;
+  const fuller = startOnClimb
+    ? usable.filter((s) => sameRoad(climb, s) && s.gainM > climb.gainM).sort((a, b) => b.gainM - a.gainM)[0]
+    : null;
+  const sides = fuller ? [] : [{ ...climb, isSearchSide: true }];
+  for (const side of fuller ? [fuller, ...usable.filter((s) => s !== fuller)] : usable) {
+    if (sides.length >= CLIMB_SIDES.maxSides) break;
+    if (sides.some((s) => sameRoad(s, side))) continue;
+    sides.push(side);
+  }
+
+  return sides.map((side, index) => {
+    const [lat, lon] = side.line[0];
+    const dir = directionWord({ lat: climb.lat, lon: climb.lon }, { lat, lon });
+    const category = categoryFor(side.points);
+    return {
+      ...climb, // id, Name, Nummer, Quellen, Link bleiben gleich
+      ...side,
+      id: climb.id,
+      number: climb.number,
+      name: climb.name,
+      sources: climb.sources,
+      quaeldichId: climb.quaeldichId,
+      approachDistanceM: climb.approachDistanceM,
+      category,
+      categoryRank: categoryRank(category),
+      sideIndex: index,
+      color: CLIMB_SIDES.colors[index % CLIMB_SIDES.colors.length],
+      colorName: CLIMB_SIDES.colorNames[index % CLIMB_SIDES.colorNames.length],
+      textColor: index % CLIMB_SIDES.colors.length === 0 ? '#1b2a41' : '#ffffff', // dunkle Schrift auf Gelb
+      sideLabel: `${side.isSearchSide ? 'deine Anfahrt' : 'von ' + dir}${side.footPlace ? ` · ab ${side.footPlace}` : (side.isSearchSide ? ` · von ${dir}` : '')}`,
+    };
+  });
+}

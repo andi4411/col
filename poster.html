@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COL – Pässe-Poster</title>
+  <link rel="stylesheet" href="css/poster.css">
+  <style id="page-size">@page { size: A3 portrait; margin: 0; }</style>
+</head>
+<body class="style-night">
+  <!-- Bedienleiste (wird nicht gedruckt) -->
+  <div class="toolbar">
+    <strong class="tb-brand">COL · Poster</strong>
+    <label>Stil
+      <select id="p-style">
+        <option value="night">Nacht</option>
+        <option value="paper">Papier</option>
+        <option value="glow">Alpenglühen</option>
+      </select>
+    </label>
+    <label>Format
+      <select id="p-size">
+        <option value="A3">A3</option>
+        <option value="A2">A2</option>
+        <option value="A4">A4</option>
+      </select>
+    </label>
+    <label class="tb-check"><input type="checkbox" id="p-checks" checked> Haken zeigen</label>
+    <label class="tb-check"><input type="checkbox" id="p-badges" checked> Abzeichen zeigen</label>
+    <label class="tb-check" title="Kacheln werden kleiner (mehr Spalten), bis alles auf genau eine Seite passt"><input type="checkbox" id="p-fit" checked> Auf eine Seite einpassen</label>
+    <button type="button" id="p-print" disabled>Lädt …</button>
+    <span class="tb-hint">Titel und Untertitel kannst du direkt anklicken und ändern. Im Druckdialog „Als PDF speichern“ wählen.</span>
+  </div>
+
+  <main id="sheet" class="sheet">
+    <p id="p-status" class="p-status">Wird geladen …</p>
+  </main>
+
+  <script type="module" src="js/roadbook/poster.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+quaeldich-paesse.geojson
+========================
+
+Inhalt:  Elementare Geodaten des quäldich-Pässelexikons (Name, Koordinaten, Höhe, TextID)
+Quelle:  quaeldich.de – https://www.quaeldich.de/
+Lizenz:  Open Database License (ODbL) 1.0 – https://opendatacommons.org/licenses/odbl/1-0/
+Details: https://www.quaeldich.de/impressum/ (Abschnitt "Elementare Geodaten des quäldich-Pässelexikons")
+Abgerufen: 11.12.2026 über
+         https://www.quaeldich.de/common/js/paesse_geojson.php?license=odbl
+
+Die Daten sind nicht Bestandteil der OpenStreetMap-Daten.
+Bei Verwendung ist "quaeldich.de" (mit Link) als Quelle anzugeben.

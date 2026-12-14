@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COL Roadbook</title>
+
+  <!-- Leaflet für die Karten im Roadbook -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/roadbook.css">
+</head>
+<body class="roadbook-page">
+  <!-- Bedienleiste (wird nicht gedruckt) -->
+  <div class="rb-toolbar">
+    <strong class="rb-brand">COL Roadbook</strong>
+    <label for="rb-style">Cover-Stil</label>
+    <select id="rb-style">
+      <option value="random">Überrasch mich</option>
+    </select>
+    <button type="button" id="rb-reroll">🎲 Neu würfeln</button>
+    <button type="button" id="rb-print" class="primary" disabled>Als PDF speichern</button>
+    <span id="rb-status" class="rb-status" role="status">Roadbook wird erstellt …</span>
+    <p class="rb-hint">Im Druckfenster bei „Ziel“ bzw. „Drucker“ <strong>„Als PDF speichern“</strong> wählen. Falls Farben fehlen: unter „Weitere Einstellungen“ „Hintergrundgrafiken“ einschalten.</p>
+  </div>
+
+  <main id="rb-doc" class="rb-doc"></main>
+
+  <script type="module" src="js/roadbook/roadbook.js"></script>
+</body>
+</html>

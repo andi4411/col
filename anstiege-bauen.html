@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COL – Anstiege-Verzeichnis bauen</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body.builder-page { display: block; height: auto; }
+    .builder { max-width: 900px; margin: 0 auto; padding: 20px 18px 60px; }
+    .builder h2 { margin-top: 0; }
+    .builder table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 12px 0; }
+    .builder th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); border-bottom: 2px solid var(--navy); padding: 6px 4px; }
+    .builder td { border-bottom: 1px solid var(--border); padding: 6px 4px; vertical-align: top; }
+    .builder .num { text-align: right; white-space: nowrap; }
+    .builder .button-row button { width: auto; }
+    .builder .log { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+    .builder .st-ok { color: #2f5a3a; font-weight: 600; }
+    .builder .st-none { color: var(--error); font-weight: 600; }
+    .builder .st-open { color: var(--muted); }
+  </style>
+</head>
+<body class="builder-page">
+  <header class="topbar"><h1>COL</h1><span class="tagline">Anstiege-Verzeichnis bauen</span></header>
+  <main class="builder">
+    <h2>Anstiege-Verzeichnis berechnen</h2>
+    <p>Diese Seite berechnet die festen Zahlen für den Reiter „Anstiege“. Für jeden Pass in
+      <code>data/anstiege-liste.json</code> holt sie echte Radrouten (OpenRouteService, mit Höhen) und misst daraus
+      jede Auffahrt. <strong>Nichts wird geschätzt.</strong> Pro Pass dauert das etwa 15 Sekunden (7 Anfragen);
+      das Tageslimit von OpenRouteService liegt bei 2.000 Anfragen.</p>
+    <p id="b-status" class="form-message" role="status">Lade …</p>
+    <div class="button-row">
+      <button type="button" id="b-run" class="primary" disabled>Fehlende Pässe berechnen</button>
+      <button type="button" id="b-stop" disabled>Anhalten</button>
+      <button type="button" id="b-download" disabled>Datei herunterladen</button>
+      <button type="button" id="b-reset">Entwurf verwerfen</button>
+    </div>
+    <p class="optional">Nach dem Herunterladen die Datei <code>anstiege.json</code> in den Ordner <code>data</code> des Projekts legen
+      (alte Datei ersetzen). Bereits berechnete Pässe bleiben bei einem neuen Lauf erhalten; die Seite merkt sich den Stand im Browser.</p>
+    <table>
+      <thead><tr><th>Pass</th><th>Status</th><th class="num">Auffahrten</th><th>Bemerkung</th></tr></thead>
+      <tbody id="b-rows"></tbody>
+    </table>
+    <h3>Protokoll</h3>
+    <div id="b-log" class="log" aria-live="polite"></div>
+  </main>
+  <script type="module" src="js/anstiege/builder.js"></script>
+</body>
+</html>

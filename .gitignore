@@ -1,0 +1,15 @@
+# Datei mit dem echten API-Schlüssel – NIE hochladen
+js/config.js
+
+# Sonstige Geheimnisse
+.env
+*.key
+
+# Systemdateien
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Werkzeuge
+node_modules/
+.claude/settings.local.json

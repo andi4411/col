@@ -1,0 +1,870 @@
+/* ===== Grundfarben (an einer Stelle, leicht änderbar) =====
+   Stil: „Tappa“ – modernes Giro-Roadbook in Blau und warmem Weiß (Entscheidung des Nutzers, 11.12.2026) */
+:root {
+  --accent: #2a5590;       /* ruhiges, gesättigtes Blau */
+  --accent-dark: #1d3f6e;
+  --navy: #172a45;         /* sehr dunkles Blau: Kopfzeile, Linien, Ziffern */
+  --ink: #1b2a41;          /* Schrift: Dunkelblau statt Schwarz */
+  --muted: #6b7a90;
+  --bg: #f3efe6;           /* warmes Weiß (Flächen) */
+  --panel: #fbf8f1;        /* warmes Weiß */
+  --card: #fffdf9;
+  --border: #e0d9ca;
+  --rule: #172a45;
+  --warn-bg: #fbf0d6;
+  --warn-ink: #6b4b00;
+  --error: #c2453a;
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--bg);
+}
+button, input, select, textarea { font-family: inherit; color: inherit; }
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ===== Kopfzeile ===== */
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 10px 18px 9px;
+  align-items: center;
+  background: var(--navy);
+  color: #ffffff;
+  border-bottom: 3px solid var(--accent);
+}
+.topbar h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+.tagline { color: #b7c6da; font-size: 0.95rem; letter-spacing: 0.04em; }
+
+/* ===== Hinweis-Balken ===== */
+.banner {
+  padding: 10px 16px;
+  font-size: 0.9rem;
+}
+.banner-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.banner code { background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 3px; }
+
+/* ===== Aufteilung: Handy zuerst (Karte oben, Eingaben unten) ===== */
+.layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 0;
+}
+.map {
+  height: 50vh;
+  min-height: 280px;
+}
+.panel {
+  padding: 16px;
+  background: var(--panel);
+}
+
+.map-column {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ab Tablet-Breite: Eingaben links, Karte rechts und groß */
+@media (min-width: 800px) {
+  .layout { flex-direction: row; }
+  .panel {
+    width: 420px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+  }
+  .map-column { flex: 1; min-width: 0; min-height: 0; }
+  .map { flex: 1; height: auto; }
+  .route-panel { max-height: 58%; overflow-y: auto; }
+}
+
+/* Karte bleibt in den normalen OpenStreetMap-Farben (Wunsch des Nutzers: sonst schlecht erkennbar) */
+.leaflet-container { font-family: var(--font); background: #f2efe9; }
+
+/* ===== Ergebnis der Routenplanung: Roadbook ===== */
+.route-panel {
+  background: var(--panel);
+  border-top: 3px solid var(--navy);
+  padding: 16px 22px 22px;
+}
+.route-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 2px solid var(--navy);
+  margin-bottom: 12px;
+}
+.route-header h2 {
+  margin: 0 0 8px;
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.link-button {
+  border: none;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  padding: 4px;
+  font-size: 0.9rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+@media (min-width: 600px) {
+  .kpis { grid-template-columns: repeat(4, 1fr); }
+}
+/* Kennzahlen: linksbündig mit blauem Strich, große Ziffern */
+.kpi {
+  text-align: left;
+  padding: 6px 8px 8px 12px;
+  border-left: 3px solid var(--accent);
+}
+.kpi-warn .kpi-value { color: var(--error); }
+.kpi-warn .kpi-sub::before { content: "⚠ "; color: var(--error); }
+.kpi-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.kpi-value {
+  font-size: 1.9rem;
+  line-height: 1.15;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+}
+.kpi-sub { font-size: 0.82rem; color: var(--muted); }
+
+.route-notes { margin: 12px 0; }
+.route-note {
+  margin: 4px 0;
+  padding: 6px 12px;
+  font-size: 0.92rem;
+  border-left: 3px solid var(--border);
+  background: transparent;
+}
+.route-note-ok { border-left-color: #6cb87a; color: #2f5a3a; }
+.route-note-warn { border-left-color: #e0a63a; background: var(--warn-bg); color: var(--warn-ink); }
+.route-note-info { border-left-color: var(--muted); color: #4a5a70; }
+
+.route-climbs {
+  margin: 8px 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+.route-climbs li { margin: 4px 0; }
+
+/* ===== Roadbook: Überschriften, Legende, Anstiegs-Karten ===== */
+.roadbook-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0 10px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+/* links ein kurzer blauer Balken, rechts eine feine Linie */
+.roadbook-heading::before { content: ""; flex: none; width: 6px; height: 18px; background: var(--accent); }
+.roadbook-heading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.gradient-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.gradient-legend .legend-title { text-transform: uppercase; letter-spacing: 0.1em; }
+.gradient-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.climb-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.climb-cards > .roadbook-heading,
+.climb-cards > .gradient-legend { grid-column: 1 / -1; }
+@media (min-width: 1100px) {
+  .climb-cards { grid-template-columns: 1fr 1fr; }
+}
+.climb-card {
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--navy);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 12px 14px 10px;
+}
+.climb-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.climb-card-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--navy);
+  color: #ffffff;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.climb-card-title { flex: 1; font-size: 1.25rem; line-height: 1.2; }
+.cat-shield { width: 30px; height: 32px; flex-shrink: 0; }
+.climb-card-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 10px;
+  margin: 10px 0;
+}
+.climb-card-facts dt { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.climb-card-facts dd { margin: 0; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.climb-card .climb-link { display: inline-block; margin-top: 4px; }
+.mini-profile { width: 100%; height: auto; display: block; }
+
+/* ===== Roadbook-Text ===== */
+.region-text p {
+  line-height: 1.6;
+  margin: 0 0 10px;
+  text-align: justify;
+  hyphens: auto;
+}
+.region-text p.lead { font-size: 1.05rem; }
+.region-text p.lead::first-letter {
+  float: left;
+  font-size: 3.2em;
+  line-height: 0.85;
+  padding: 4px 6px 0 0;
+  font-weight: 700;
+  color: var(--accent);
+}
+.region-text sup a { color: var(--accent-dark); text-decoration: none; margin-left: 2px; }
+.region-sources {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.region-sources ol { margin: 4px 0 8px; padding-left: 20px; }
+.region-sources p { margin: 4px 0; line-height: 1.4; }
+
+/* Etappenprofil (das Highlight): auf schmalen Bildschirmen seitlich wischen */
+.profile { overflow-x: auto; margin: 6px 0 4px; }
+.profile-svg { width: 100%; min-width: 680px; height: auto; display: block; touch-action: pan-x pan-y; }
+.profile-svg .cursor-label { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+
+/* ===== Formular ===== */
+.panel h2 { margin: 0 0 12px; font-size: 1.1rem; }
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 0 0 14px;
+}
+legend { font-weight: 600; padding: 0 4px; }
+
+label {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 0.9rem;
+}
+.required { color: var(--accent-dark); font-weight: 600; }
+.optional { color: var(--muted); }
+
+input[type="search"],
+input[type="number"],
+input[type="text"],
+input[type="date"],
+select {
+  width: 100%;
+  padding: 10px;
+  font-size: 1rem;           /* 16px verhindert Auto-Zoom auf dem iPhone */
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input.invalid { border-color: var(--error); }
+
+.search-row { display: flex; gap: 8px; }
+.search-row input { flex: 1; }
+
+button {
+  padding: 10px 14px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--card);
+  cursor: pointer;
+}
+button:hover { background: #eef2f7; }
+button.primary {
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  font-weight: 600;
+}
+button.primary:hover { background: var(--accent-dark); }
+button.gpx-btn { width: auto; white-space: nowrap; }
+.route-actions { margin-bottom: 12px; }
+.route-actions label { display: block; margin: 0 0 4px; font-weight: 600; font-size: 0.9rem; }
+.route-actions input { min-width: 0; }
+
+.hint { margin: 8px 0 0; color: var(--muted); font-size: 0.85rem; }
+
+.start-display {
+  margin: 8px 0 0;
+  padding: 8px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.start-display.chosen { border-left: 4px solid var(--accent); }
+
+/* Suchergebnisse */
+.search-results {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.search-results li {
+  padding: 8px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.search-results li:last-child { border-bottom: none; }
+.search-results li:hover { background: var(--bg); }
+.search-results li.info { cursor: default; color: var(--muted); }
+
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+select {
+  width: 100%;
+  padding: 9px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+/* ===== Anstiege ===== */
+.climb-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 3px solid var(--ink);
+}
+.climb-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.climb-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.climb-item input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 4px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.climb-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+.climb-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  cursor: pointer;
+}
+.climb-title { font-weight: 600; }
+.climb-stats { font-size: 0.88rem; }
+.climb-extra { font-size: 0.8rem; color: var(--muted); }
+.climb-link {
+  font-size: 0.8rem;
+  color: var(--accent-dark);
+}
+.climb-show {
+  padding: 4px 8px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.climb-empty { padding: 10px 4px; color: var(--muted); }
+
+.cat-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* Nummerierter Punkt auf der Karte */
+.climb-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 13px system-ui, sans-serif;
+}
+.climb-pin.selected {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.form-message { min-height: 1.2em; font-size: 0.9rem; }
+.form-message.error { color: var(--error); }
+.form-message.ok { color: #1e7d32; }
+
+/* ===== Reiter (Planen / Meine Routen / Ordner) ===== */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: -4px 0 14px;
+  border-bottom: 2px solid var(--border);
+}
+.tabs .tab {
+  flex: 1;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  padding: 10px 6px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: -2px;
+}
+.tabs .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; font-size: 0.72rem; line-height: 1.2; }
+/* Reiter-Symbole (Satz A „Feine Linie“): dünne runde Striche in Schriftfarbe, Akzent blau beim aktiven Reiter */
+.tabs .tab-icon {
+  width: 24px; height: 24px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.tabs .tab[aria-selected="true"] .tab-icon .acc { stroke: var(--accent); }
+.tabs .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.panel h3 { margin: 18px 0 8px; font-size: 1rem; }
+
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.route-actions .form-message:empty { display: none; }
+
+/* ===== Gespeicherte Routen und Ordner ===== */
+.saved-list { list-style: none; margin: 0; padding: 0; }
+.saved-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.saved-item.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.saved-title {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.saved-title:hover { background: none; color: var(--accent-dark); text-decoration: underline; }
+.saved-meta { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+.saved-actions { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
+.saved-actions .link-button { padding: 2px 0; color: var(--ink); }
+.saved-actions .link-button.danger { color: var(--error); }
+.folder-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.folder-chip {
+  font-size: 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1px 8px;
+}
+.saved-item details { margin-top: 6px; font-size: 0.9rem; }
+.saved-item details summary { cursor: pointer; color: var(--ink); }
+.saved-item details label { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+
+.backup { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 4px; }
+
+.date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#folder-kpis { grid-template-columns: repeat(2, 1fr); margin-top: 14px; }
+#folder-detail .kpi-value { font-size: 1.2rem; }
+
+.folder-routes { list-style: none; margin: 0; padding: 0; }
+.folder-route {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  gap: 4px 8px;
+  align-items: start;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.color-dot { width: 14px; height: 14px; border-radius: 50%; margin-top: 3px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); }
+.folder-route select { padding: 4px 6px; font-size: 0.9rem; width: auto; margin-top: 4px; }
+.move-buttons { display: flex; flex-direction: column; gap: 2px; }
+.move-buttons button { padding: 2px 8px; font-size: 0.85rem; }
+.add-route-row { margin-top: 6px; }
+.add-route-row select { flex: 1; min-width: 0; }
+.danger-link {
+  margin-top: 22px;
+  border: none;
+  background: none;
+  color: var(--error);
+  text-decoration: underline;
+  padding: 4px 0;
+}
+
+/* ===== Auswahl Rennrad / Gravel ===== */
+.bike-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bike-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bike-option input { accent-color: var(--accent); margin-top: 3px; }
+.bike-option span { display: flex; flex-direction: column; }
+.bike-option small { color: var(--muted); font-size: 0.8rem; }
+.bike-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #eaf0f8; }
+.bike-tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  vertical-align: middle;
+}
+.bike-tag.gravel { background: #8d6e63; }
+
+/* ---------- Ordner-Vorschaubilder ---------- */
+.saved-item.folder-item { display: flex; gap: 10px; align-items: center; }
+.saved-item.folder-item > div { min-width: 0; flex: 1; }
+.thumb-button { padding: 0; border: none; background: none; cursor: pointer; flex: none; border-radius: 6px; overflow: hidden; line-height: 0; }
+.thumb-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.folder-thumb { width: 72px; height: 45px; display: block; }
+.folder-banner { margin: 8px auto 10px; border-radius: 8px; overflow: hidden; line-height: 0; max-width: 240px; }
+.folder-banner .folder-thumb { width: 100%; height: auto; aspect-ratio: 16 / 10; }
+
+/* ---------- Tappa: Feinschliff für Formular und Listen ---------- */
+.panel h2 { font-weight: 700; font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.panel h3, legend, .tabs .tab { text-transform: uppercase; letter-spacing: 0.1em; }
+.panel h3 { font-weight: 700; font-size: 0.95rem; }
+legend, .tabs .tab { font-weight: 700; font-size: 0.85rem; }
+fieldset { border-radius: 10px; background: var(--card); }
+input[type="search"], input[type="number"], input[type="text"], input[type="date"], select {
+  background: #ffffff; border-radius: 8px;
+}
+button { border-radius: 8px; }
+.climb-title { font-weight: 600; font-size: 0.98rem; }
+.cat-badge { border-radius: 4px; border: none; font-weight: 700; }
+.saved-item { border-radius: 10px; background: var(--card); }
+.saved-title { font-weight: 600; font-size: 1rem; }
+.folder-route { border-radius: 10px; background: var(--card); }
+.start-display { background: var(--card); border: 1px solid var(--border); }
+.climb-pin { font-family: var(--font); border-color: #ffffff; }
+/* Handy: die ganze Seite scrollt normal (sonst rutscht der Ergebnisbereich oben aus dem Bild) */
+@media (max-width: 799px) {
+  html, body { height: auto; min-height: 100%; }
+  .layout { flex: none; }
+}
+
+/* Vier Reiter mit Symbol: kleinere Schrift als die Überschriften (steht am Ende, damit sie gewinnt) */
+.tabs .tab { font-size: 0.7rem; letter-spacing: 0.06em; }
+
+/* ===== Anstiege-Verzeichnis (Reiter „Anstiege“) ===== */
+:root { --done: #2f9e5b; --done-bg: #eaf6ee; }
+
+/* Trophäenschrank */
+.dir-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--navy);
+  color: #fff;
+  padding: 16px 16px 14px;
+  margin-bottom: 12px;
+  border-bottom: 3px solid var(--accent);
+}
+/* dezente Höhenlinien im Hintergrund (nur Gestaltung) */
+.dir-hero::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: repeating-radial-gradient(ellipse at 85% 120%, transparent 0 14px, rgba(255,255,255,0.06) 14px 15px);
+  pointer-events: none;
+}
+.hero-top { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hero-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #9fb6d6; }
+.hero-big { line-height: 1; margin: 6px 0 4px; }
+.hero-big strong { font-size: 2.6rem; font-weight: 800; }
+.hero-big span { font-size: 1.2rem; color: #9fb6d6; font-weight: 600; }
+.hero-sub { font-size: 0.82rem; color: #c9d6e8; }
+.hero-ring {
+  --p: 0;
+  flex: none;
+  width: 74px; height: 74px; border-radius: 50%;
+  background: conic-gradient(var(--done) calc(var(--p) * 1%), rgba(255,255,255,0.14) 0);
+  display: grid; place-items: center;
+}
+.hero-ring span {
+  width: 58px; height: 58px; border-radius: 50%; background: var(--navy);
+  display: grid; place-items: center; font-weight: 800; font-size: 0.95rem;
+}
+.hero-bar { position: relative; height: 4px; background: rgba(255,255,255,0.14); margin: 12px 0; }
+.hero-bar span { display: block; height: 100%; background: var(--done); }
+.hero-stats { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hero-stats div { border-left: 2px solid var(--accent); padding-left: 8px; min-width: 0; }
+.hero-stats b { display: block; font-size: 1.15rem; font-weight: 800; }
+.hero-stats span { display: block; font-size: 0.7rem; color: #c9d6e8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Abzeichen */
+.dir-badges-box { margin-bottom: 14px; }
+.dir-badges-box summary {
+  cursor: pointer; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px;
+}
+.dir-badges-box summary span { color: var(--muted); font-weight: 600; letter-spacing: 0.04em; }
+.dir-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.badge-card {
+  text-align: center; padding: 8px 4px 6px; background: var(--card); border: 1px solid var(--border);
+  opacity: 0.75;
+}
+.badge-card.earned { opacity: 1; border-color: #cfc6b2; box-shadow: 0 1px 0 rgba(23,42,69,0.06); }
+.badge-card svg { display: block; margin: 0 auto 4px; }
+.badge-card.earned svg { filter: drop-shadow(0 2px 2px rgba(23,42,69,0.25)); }
+.badge-title { font-size: 0.74rem; font-weight: 700; line-height: 1.2; }
+.badge-status { font-size: 0.66rem; color: var(--muted); line-height: 1.25; min-height: 2.5em; margin-top: 2px; }
+.badge-progress { height: 3px; background: var(--border); margin: 4px 6px 0; }
+.badge-progress span { display: block; height: 100%; background: var(--muted); }
+
+/* Filter */
+.dir-controls { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.dir-controls input[type="search"] { width: 100%; }
+.dir-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--navy); }
+.dir-seg button { border: none; border-radius: 0; background: var(--card); font-size: 0.85rem; font-weight: 600; padding: 7px 4px; }
+.dir-seg button + button { border-left: 1px solid var(--navy); }
+.dir-seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.dir-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.dir-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.dir-grid select { width: 100%; min-width: 0; font-size: 0.9rem; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.dir-sort { grid-column: 1 / -1; }
+.dir-sort-row { display: flex; gap: 6px; }
+.dir-sort-row select { flex: 1; }
+.dir-dir { width: 42px; flex: none; font-size: 1.1rem; font-weight: 700; padding: 0; }
+.dir-resultbar { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: var(--muted); }
+.dir-poster-btn { font-size: 1rem; padding: 10px; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* Linien-Symbol im Knopf, gleicher Stil wie die Reiter-Symbole (Satz A) */
+.btn-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.primary .btn-icon .acc { stroke: #9fc0ec; }
+
+/* Liste */
+.dir-list { display: flex; flex-direction: column; gap: 8px; }
+.dir-group {
+  display: flex; align-items: center; gap: 8px; margin: 14px 0 2px;
+  font-size: 0.8rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.dir-group .flag { font-size: 1.1rem; letter-spacing: 0; }
+.dir-group::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.dir-group-count { order: 3; font-size: 0.72rem; color: var(--muted); letter-spacing: 0.04em; }
+.dir-item {
+  display: grid; grid-template-columns: 96px 1fr auto auto; gap: 4px 10px; align-items: center;
+  border: 1px solid var(--border); border-left: 4px solid var(--navy); background: var(--card);
+  padding: 8px 8px 8px 6px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.dir-item:hover { background: #fff; }
+.dir-item.active { outline: 2px solid var(--accent); outline-offset: -1px; }
+.dir-item.done { border-left-color: var(--done); background: var(--done-bg); }
+.dir-item.just-done { animation: dir-pop 0.5s ease; }
+@keyframes dir-pop { 0% { transform: scale(0.98); } 50% { transform: scale(1.015); } 100% { transform: scale(1); } }
+.dir-art svg { display: block; width: 96px; height: 58px; }
+.dir-body { min-width: 0; }
+.dir-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.dir-head strong { font-size: 0.95rem; line-height: 1.2; }
+.dir-head .cat-badge { flex: none; }
+.dir-sub { color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+.dir-facts { font-size: 0.8rem; margin-top: 3px; }
+.dir-meta { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+.dir-meta a { color: var(--accent); }
+.dir-done-date { color: var(--done); font-weight: 600; }
+.dir-check {
+  width: 44px; height: 44px; padding: 0; border: none; background: none; border-radius: 50%;
+  display: grid; place-items: center;
+}
+.dir-check:hover { background: rgba(47,158,91,0.12); }
+.dir-check-empty { width: 28px; height: 28px; border-radius: 50%; border: 2px dashed #a9b3c1; }
+.dir-check:hover .dir-check-empty { border-color: var(--done); border-style: solid; }
+
+/* Einblendung „Neues Abzeichen“ */
+.toast-stack {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2000;
+  display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;
+}
+.badge-toast {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center;
+  background: var(--navy); color: #fff; padding: 12px 18px; border-bottom: 3px solid var(--done);
+  box-shadow: 0 10px 30px rgba(23,42,69,0.35); animation: toast-in 0.35s ease; transition: opacity 0.5s, transform 0.5s;
+}
+.badge-toast.out { opacity: 0; transform: translateY(20px); }
+.toast-kicker { font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase; color: #9fb6d6; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(20px); } }
+.flag-svg { display: inline-block; vertical-align: -1px; margin-right: 2px; }
+.dir-group .flag-svg { vertical-align: 0; }
+
+/* Anstiege-Ordner (Reiter „Anstiege“) */
+.dir-folders { margin: 0 0 14px; }
+.dir-folders > summary {
+  cursor: pointer; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px;
+}
+.dir-folders > summary span { color: var(--muted); font-weight: 600; letter-spacing: 0.04em; text-transform: none; }
+.dir-folders-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.dir-folder-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dir-folder-chip {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px;
+  border: 1px solid var(--navy); border-radius: 0; background: var(--card); font-size: 0.85rem; font-weight: 600;
+}
+.dir-folder-chip small { font-weight: 500; color: var(--muted); font-size: 0.72rem; }
+.dir-folder-chip[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.dir-folder-chip[aria-pressed="true"] small { color: #c9d6ea; }
+.dir-folder-info { margin-top: 10px; display: grid; gap: 6px; }
+.dir-folder-info label { display: grid; gap: 2px; font-size: 0.75rem; color: var(--muted); }
+.dir-folder-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dir-folder-info .hint { margin: 0; }
+.dir-folder-info .danger-link { justify-self: start; }
+/* Reihenfolge in der Anstiegs-Zeile: Bild, Text, Ordner, Häkchen; darunter Ordner-Schilder und Auswahl */
+.dir-art { order: 1; }
+.dir-body { order: 2; }
+.dir-folder-btn { order: 3; }
+.dir-check { order: 4; }
+.dir-in-folders, .dir-folder-picker { order: 5; grid-column: 1 / -1; }
+.dir-folder-btn {
+  width: 36px; height: 36px; padding: 0; border: none; background: none; border-radius: 50%;
+  display: grid; place-items: center; color: #8b96a6;
+}
+.dir-folder-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dir-folder-btn:hover, .dir-folder-btn[aria-expanded="true"] { background: rgba(42,85,144,0.1); color: var(--accent); }
+.dir-folder-btn.has { color: var(--accent); }
+.dir-folder-btn.has svg { fill: rgba(42,85,144,0.15); }
+.dir-in-folders { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 106px; }
+.dir-in-folders span {
+  font-size: 0.68rem; font-weight: 600; color: var(--accent); border: 1px solid rgba(42,85,144,0.35);
+  padding: 1px 6px; background: rgba(42,85,144,0.06);
+}
+.dir-folder-picker {
+  display: grid; gap: 4px; padding: 8px 10px; margin-top: 4px; background: #fff; border: 1px solid var(--border); cursor: default;
+}
+.dir-folder-picker label { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; }
+.dir-folder-picker .link-button { justify-self: start; }
+@media (max-width: 480px) {
+  .dir-item { grid-template-columns: 72px 1fr auto auto; gap: 4px 6px; }
+  .dir-art svg { width: 72px; height: 44px; }
+  .dir-in-folders { padding-left: 0; }
+}
+
+/* Start- und Zielmarken der Auffahrten auf der Karte (Reiter „Anstiege“) */
+.climb-endpoint { background: none; border: none; }
+.climb-endpoint svg { display: block; filter: drop-shadow(0 1px 1.5px rgba(23,42,69,0.45)); }
+.climb-endpoint-label {
+  position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; background: var(--navy); color: #fff; font-size: 0.72rem; font-weight: 600;
+  letter-spacing: 0.04em; padding: 3px 7px; box-shadow: 0 2px 6px rgba(23,42,69,0.3); pointer-events: none;
+}
+.climb-endpoint-label b { font-weight: 800; margin-left: 4px; }
+.climb-endpoint.start .climb-endpoint-label { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); }
+
+/* Weitere Auffahrten eines Anstiegs (Planen) */
+.climb-sides-btn { align-self: flex-start; margin-top: 4px; font-size: 0.8rem; }
+.climb-item { flex-wrap: wrap; }
+.climb-sides { flex-basis: calc(100% - 34px); box-sizing: border-box; margin: 6px 0 2px 34px; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--accent); }
+.climb-sides-head { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+.climb-sides-msg { font-size: 0.82rem; color: var(--muted); }
+.climb-sides-msg.error { color: var(--warn, #c2453a); }
+.climb-side { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; cursor: pointer; font-size: 0.84rem; }
+.climb-side + .climb-side { border-top: 1px dashed var(--border); }
+.climb-side input { margin-top: 3px; accent-color: var(--accent); }
+.climb-side-swatch { flex: none; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 0.75rem;
+  display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
+.climb-side-text { display: flex; flex-direction: column; gap: 1px; }
+.climb-side-text strong { font-weight: 600; }
+.climb-side-text span { color: var(--muted); font-size: 0.78rem; }
+.side-pin { width: 24px; height: 24px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 12px; line-height: 20px; text-align: center;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4); box-sizing: border-box; }
+.side-pin.chosen { transform: scale(1.25); }
+.side-top { width: 20px; height: 20px; border-radius: 3px; background: #172a45; color: #fff; font-size: 11px; line-height: 20px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+
+/* Eigener Schlüssel (online) */
+.topbar-key { margin-left: auto; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.4); padding: 4px 10px; font-size: 0.8rem; cursor: pointer; }
+.topbar-key.missing { background: #f0c955; color: #1b2a41; border-color: #f0c955; font-weight: 700; }
+.key-box h2 { margin: 0 0 6px; font-size: 1rem; }
+.key-box p, .key-box ol { margin: 4px 0; font-size: 0.9rem; }
+.key-box ol { padding-left: 20px; }
+.key-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.key-form input { flex: 1 1 260px; font-size: 16px; padding: 8px; }
+.key-form button { width: auto; padding: 8px 16px; }

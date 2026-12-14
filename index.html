@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <!-- Sorgt dafür, dass die Seite auf dem Handy richtig skaliert -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COL – Touren rund um die Anstiege</title>
+
+  <!-- Leaflet: die Karten-Bibliothek (wird aus dem Internet geladen) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- JSZip: packt mehrere GPX-Dateien in eine ZIP-Datei (für "Alle GPX herunterladen") -->
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"
+          integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin=""></script>
+
+  <!-- Unser eigenes Aussehen -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>COL</h1>
+    <span class="tagline">Touren rund um die Anstiege</span>
+    <!-- nur online sichtbar (Schlüssel steht im Browser, nicht in js/config.js) -->
+    <button type="button" id="key-open" class="topbar-key" hidden>Schlüssel</button>
+  </header>
+
+  <!-- Hinweis, falls der API-Schlüssel fehlt (wird per JavaScript eingeblendet) -->
+  <section id="key-warning" class="banner banner-warn key-box" hidden>
+    <h2>Eigener Schlüssel für Karten-Dienste</h2>
+    <p>COL berechnet Routen, Höhen und die Ortssuche mit <strong>OpenRouteService</strong> (HeiGIT, Universität Heidelberg). Dafür braucht jeder einen eigenen, <strong>kostenlosen</strong> Schlüssel. Er wird nur in diesem Browser gespeichert. Das Anstiege-Verzeichnis, Routen und Ordner funktionieren auch ohne.</p>
+    <ol>
+      <li>Auf <a href="https://account.heigit.org" target="_blank" rel="noopener">account.heigit.org</a> kostenlos registrieren (E-Mail bestätigen).</li>
+      <li>Nach dem Anmelden unter „API Keys“ den Schlüssel (Standard-Plan) kopieren.</li>
+      <li>Hier einfügen und speichern.</li>
+    </ol>
+    <form id="key-form" class="key-form">
+      <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen" aria-label="OpenRouteService-Schlüssel">
+      <button type="submit" class="primary">Prüfen und speichern</button>
+      <button type="button" id="key-close" class="link-button">Später</button>
+    </form>
+    <p id="key-message" class="form-message"></p>
+    <p id="key-stored" class="hint" hidden>Gespeichert ist bereits ein Schlüssel. <button type="button" id="key-remove" class="danger-link">Schlüssel aus diesem Browser löschen</button></p>
+  </section>
+
+  <main class="layout">
+    <!-- Linke Seite (auf dem Handy: unten): Eingaben -->
+    <section class="panel" aria-label="Bedienung">
+      <!-- Reiter: Planen / Meine Routen / Ordner -->
+      <nav class="tabs" role="tablist" aria-label="Bereiche">
+        <!-- Symbole: Satz A „Feine Linie“ (Entscheidung des Nutzers, 14.12.2026); .acc = blauer Akzent beim aktiven Reiter -->
+        <button type="button" role="tab" class="tab" data-tab="plan" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="acc" d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Planen</button>
+        <button type="button" role="tab" class="tab" data-tab="routes" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="5.5" r="2"/><path class="acc" d="M7.5 18.5h7a3.5 3.5 0 0 0 0-7h-5a3.5 3.5 0 0 1 0-7h7"/></svg>Routen</button>
+        <button type="button" role="tab" class="tab" data-tab="folders" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/><path class="acc" d="M3 10.5h18"/></svg>Ordner</button>
+        <button type="button" role="tab" class="tab" data-tab="climbs" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 19.5l6.5-11 4 6.5 2.5-4 6 8.5z"/><path class="acc" d="M9 8.5V3.5l3.5 1.5L9 6.5"/></svg>Anstiege</button>
+      </nav>
+
+      <div id="tab-plan" class="tab-page" role="tabpanel">
+      <h2>Tour planen</h2>
+
+      <form id="plan-form" novalidate>
+        <!-- 1. Startort -->
+        <fieldset>
+          <legend>1. Startort</legend>
+          <div class="search-row">
+            <input type="search" id="place-input" placeholder="Ort suchen, z. B. Bad Tölz" autocomplete="off">
+            <button type="button" id="place-search-btn">Suchen</button>
+          </div>
+          <ul id="search-results" class="search-results" hidden></ul>
+          <p class="hint">… oder einfach auf die Karte klicken.</p>
+          <p id="start-display" class="start-display">Noch kein Startort gewählt.</p>
+        </fieldset>
+
+        <!-- 2. Radtyp -->
+        <fieldset>
+          <legend>2. Fahrrad</legend>
+          <div class="bike-choice" role="radiogroup" aria-label="Fahrrad">
+            <label class="bike-option">
+              <input type="radio" name="bike-type" value="road" checked>
+              <span><strong>Rennrad</strong><small>nur asphaltierte Straßen</small></span>
+            </label>
+            <label class="bike-option">
+              <input type="radio" name="bike-type" value="gravel">
+              <span><strong>Gravel</strong><small>auch Schotter- und Feldwege</small></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- 3. Distanz und Zeit -->
+        <fieldset>
+          <legend>3. Umfang</legend>
+          <label for="distance-input">Distanz in km <span class="required">(Pflicht)</span></label>
+          <input type="number" id="distance-input" min="1" max="400" step="1" inputmode="numeric" placeholder="z. B. 100" required>
+
+          <label for="time-input">Zeit in Stunden <span class="optional">(optional)</span></label>
+          <input type="number" id="time-input" min="0.5" max="24" step="0.5" inputmode="decimal" placeholder="z. B. 4">
+        </fieldset>
+
+        <p id="form-message" class="form-message" role="status"></p>
+
+        <button type="submit" class="primary" id="search-climbs-btn">Anstiege suchen</button>
+      </form>
+
+      <!-- 3. Gefundene Anstiege (wird nach der Suche eingeblendet) -->
+      <section id="climb-section" class="climb-section" hidden>
+        <h2>4. Anstiege wählen</h2>
+        <p id="climb-summary" class="hint"></p>
+
+        <label for="category-filter">Kategorie anzeigen</label>
+        <select id="category-filter">
+          <option value="0">Alle Anstiege</option>
+          <option value="1">ab Kat. 4</option>
+          <option value="2">ab Kat. 3</option>
+          <option value="3">ab Kat. 2</option>
+          <option value="4">ab Kat. 1</option>
+          <option value="5">nur HC</option>
+        </select>
+
+        <ul id="climb-list" class="climb-list"></ul>
+
+        <p id="plan-message" class="form-message" role="status"></p>
+        <button type="button" id="plan-route-btn" class="primary" disabled>Route planen</button>
+      </section>
+      </div>
+
+      <!-- Meine Routen -->
+      <div id="tab-routes" class="tab-page" role="tabpanel" hidden>
+        <h2>Meine Routen</h2>
+        <p id="routes-empty" class="hint">Noch keine Route gespeichert. Plane eine Tour und klicke dann auf „Speichern“.</p>
+        <ul id="route-list" class="saved-list"></ul>
+
+        <section class="backup" aria-label="Sicherung">
+          <h3>Sicherung</h3>
+          <p class="hint">Deine Routen und Ordner liegen nur in diesem Browser. Mit einer Sicherungsdatei kannst du sie aufbewahren oder auf einen anderen Rechner übertragen.</p>
+          <div class="button-row">
+            <button type="button" id="export-btn">Alle Daten sichern</button>
+            <button type="button" id="import-btn">Sicherung einlesen</button>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </div>
+          <p id="backup-message" class="form-message" role="status"></p>
+        </section>
+      </div>
+
+      <!-- Ordner -->
+      <div id="tab-folders" class="tab-page" role="tabpanel" hidden>
+        <div id="folder-overview">
+          <h2>Ordner</h2>
+          <form id="new-folder-form" class="search-row">
+            <input type="text" id="new-folder-name" maxlength="80" placeholder="z. B. Radtraining Mallorca 2026" aria-label="Name des neuen Ordners">
+            <button type="submit">Anlegen</button>
+          </form>
+          <p id="folders-empty" class="hint">Noch keine Ordner. Gib oben einen Namen ein und klicke „Anlegen“.</p>
+          <ul id="folder-list" class="saved-list"></ul>
+        </div>
+
+        <div id="folder-detail" hidden>
+          <button type="button" id="folder-back-btn" class="link-button">← alle Ordner</button>
+          <div id="folder-thumb" class="folder-banner" aria-hidden="true"></div>
+          <label for="folder-name">Ordnername</label>
+          <input type="text" id="folder-name" maxlength="80">
+          <div class="date-row">
+            <div>
+              <label for="folder-from">Zeitraum von <span class="optional">(optional)</span></label>
+              <input type="date" id="folder-from">
+            </div>
+            <div>
+              <label for="folder-to">bis</label>
+              <input type="date" id="folder-to">
+            </div>
+          </div>
+
+          <div id="folder-kpis" class="kpis"></div>
+
+          <div class="button-row">
+            <button type="button" id="folder-zip-btn" class="primary gpx-btn">Alle GPX herunterladen</button>
+            <button type="button" id="folder-pdf-btn">Roadbook-PDF</button>
+            <button type="button" id="folder-sort-btn">Nach Tagen sortieren</button>
+          </div>
+          <p id="folder-message" class="form-message" role="status"></p>
+
+          <h3>Routen in diesem Ordner</h3>
+          <p id="folder-routes-empty" class="hint">Noch keine Routen in diesem Ordner.</p>
+          <ol id="folder-routes" class="folder-routes"></ol>
+
+          <div class="search-row add-route-row">
+            <select id="folder-add-select" aria-label="Route zum Ordner hinzufügen"></select>
+            <button type="button" id="folder-add-btn">Hinzufügen</button>
+          </div>
+
+          <button type="button" id="folder-delete-btn" class="danger-link">Ordner löschen</button>
+        </div>
+      </div>
+
+      <!-- Anstiege: Verzeichnis der bekannten Alpen-Anstiege (feste Daten aus data/anstiege.json) -->
+      <div id="tab-climbs" class="tab-page" role="tabpanel" hidden>
+        <h2>Anstiege Europas</h2>
+        <p class="hint" id="dir-summary">Wird geladen …</p>
+
+        <!-- Trophäenschrank: Fortschritt + Abzeichen -->
+        <div id="dir-hero" class="dir-hero" hidden></div>
+        <details id="dir-badges-box" class="dir-badges-box" hidden open>
+          <summary>Abzeichen <span id="dir-badges-count"></span></summary>
+          <div id="dir-badges" class="dir-badges"></div>
+        </details>
+
+        <!-- Anstiege-Ordner (z. B. „Trainingslager Mallorca 2026“), getrennt von den Routen-Ordnern -->
+        <!-- einklappbar wie die Abzeichen; Zustand wird gemerkt -->
+        <details id="dir-folders" class="dir-folders" hidden open>
+          <summary>Ordner <span id="dir-folders-count"></span></summary>
+          <div class="dir-folders-head">
+            <button type="button" id="dir-folder-new" class="link-button">+ Neuer Ordner</button>
+          </div>
+          <div id="dir-folder-chips" class="dir-folder-chips"></div>
+          <div id="dir-folder-info" class="dir-folder-info" hidden>
+            <label>Name<input type="text" id="dir-folder-name" maxlength="80"></label>
+            <div class="dir-folder-dates">
+              <label>Von<input type="date" id="dir-folder-from"></label>
+              <label>Bis<input type="date" id="dir-folder-to"></label>
+            </div>
+            <p class="hint">Anstiege hinzufügen oder herausnehmen: beim Anstieg auf das Ordner-Symbol tippen.</p>
+            <button type="button" id="dir-folder-delete" class="danger-link">Ordner löschen</button>
+          </div>
+        </details>
+
+        <!-- Filtern, Sortieren, Gruppieren -->
+        <div id="dir-controls" class="dir-controls" hidden>
+          <input type="search" id="dir-q" placeholder="Pass, Ort oder Region suchen" aria-label="Suchen">
+          <div class="dir-seg" role="radiogroup" aria-label="Status">
+            <button type="button" data-status="all" aria-pressed="true">Alle</button>
+            <button type="button" data-status="done" aria-pressed="false">✓ Geschafft</button>
+            <button type="button" data-status="open" aria-pressed="false">Offen</button>
+          </div>
+          <div class="dir-grid">
+            <label>Land<select id="dir-country"></select></label>
+            <label>Region<select id="dir-region"></select></label>
+            <label>Kategorie<select id="dir-cat"></select></label>
+            <label>Gruppieren<select id="dir-group"></select></label>
+            <label class="dir-sort">Sortieren<span class="dir-sort-row"><select id="dir-sort"></select>
+              <button type="button" id="dir-dir" class="dir-dir" title="Reihenfolge umkehren" aria-label="Reihenfolge umkehren">↑</button></span></label>
+          </div>
+          <div class="dir-resultbar">
+            <span id="dir-count"></span>
+            <button type="button" id="dir-reset" class="link-button">Filter zurücksetzen</button>
+          </div>
+          <button type="button" id="dir-poster" class="primary dir-poster-btn"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="1.5"/><path d="M7.5 16.5l3.5-5 2.2 3 1.6-2 1.7 4z"/><path class="acc" d="M8 19h8"/><circle class="acc" cx="15" cy="7" r="1.6"/></svg>Poster erstellen</button>
+        </div>
+
+        <div id="dir-list" class="dir-list"></div>
+        <p class="hint" id="dir-source"></p>
+      </div>
+    </section>
+
+    <!-- Rechte Seite (auf dem Handy: oben): Karte und darunter das Ergebnis -->
+    <div class="map-column">
+      <div id="map" class="map" aria-label="Karte"></div>
+
+      <!-- 4. Ergebnis der Routenplanung (wird nach "Route planen" eingeblendet) -->
+      <section id="route-panel" class="route-panel" hidden aria-label="Deine Route">
+        <div class="route-header">
+          <h2 id="route-title">Deine Rundtour</h2>
+          <button type="button" id="route-close-btn" class="link-button">schließen</button>
+        </div>
+        <div class="route-actions">
+          <label for="route-name">Name der Route</label>
+          <input type="text" id="route-name" maxlength="80" placeholder="z. B. München Ausfahrt 1">
+          <div class="button-row">
+            <button type="button" id="route-save-btn" class="primary gpx-btn">Speichern</button>
+            <button type="button" id="gpx-download-btn" class="gpx-btn">GPX herunterladen</button>
+          </div>
+          <p id="route-save-message" class="form-message" role="status"></p>
+        </div>
+        <div id="route-kpis" class="kpis"></div>
+        <div id="route-notes" class="route-notes"></div>
+        <div id="route-profile" class="profile"></div>
+        <p class="hint" id="route-source"></p>
+        <div id="route-climb-cards" class="climb-cards"></div>
+        <section id="route-region" class="region-text" aria-label="Roadbook-Text zur Region"></section>
+      </section>
+    </div>
+  </main>
+
+  <!-- Unser Programm. type="module" erlaubt es, den Code auf mehrere Dateien aufzuteilen. -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

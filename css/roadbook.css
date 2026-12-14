@@ -1,0 +1,115 @@
+/* ===== Roadbook-Druckseite (A4) ===== */
+body.roadbook-page {
+  display: block;
+  height: auto;
+  background: #dcd8ce;
+}
+
+.rb-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--navy);
+  color: #fff;
+  border-bottom: 3px solid var(--accent);
+}
+.rb-toolbar label { margin: 0; color: #b7c6da; }
+.rb-toolbar select { width: auto; padding: 6px 8px; }
+.rb-toolbar select, .rb-toolbar button:not(.primary) { color: var(--ink); }
+.rb-toolbar button { padding: 7px 12px; }
+.rb-toolbar button.primary { width: auto; }
+.rb-brand { text-transform: uppercase; letter-spacing: 0.08em; margin-right: 8px; }
+.rb-status { color: #ffe6a3; font-size: 0.9rem; }
+.rb-hint { flex-basis: 100%; margin: 0; font-size: 0.8rem; color: #c9d6e8; }
+
+.rb-doc { padding: 24px 0 40px; }
+
+/* Ein Blatt = A4 */
+.sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto 24px;
+  padding: 12mm;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.sheet.cover { height: 297mm; padding: 0; overflow: hidden; }
+.cover-svg { display: block; width: 100%; height: 100%; }
+
+.rb-error { max-width: 600px; margin: 40px auto; background: #fff; padding: 20px; border-radius: 8px; }
+
+/* Kopf je Etappe – im Stil eines Etappen-Roadbooks */
+.stage-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 14px;
+  align-items: center;
+  border-bottom: 2px solid var(--navy);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+.stage-no {
+  grid-row: span 2;
+  background: var(--stage-color, var(--accent));
+  color: #fff;
+  font-weight: 800;
+  text-align: center;
+  padding: 6px 12px;
+  border-radius: 4px;
+  line-height: 1.1;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+}
+.stage-no b { display: block; font-size: 1.9rem; letter-spacing: 0; }
+.stage-head h2 { margin: 0; font-size: 1.8rem; font-weight: 700; color: var(--navy); }
+.stage-meta { color: var(--muted); font-size: 0.9rem; }
+
+.rb-map {
+  width: 100%;
+  height: 92mm;
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.rb-map.overview { height: 120mm; }
+.sheet .kpis { grid-template-columns: repeat(4, 1fr); }
+.sheet .profile { margin-top: 6px; }
+.sheet .climb-cards { grid-template-columns: repeat(2, 1fr); }
+.sheet .climb-card { break-inside: avoid; }
+.sheet .region-text { break-inside: auto; }
+
+/* Etappen-Übersicht (Ordner) */
+.rb-section-title { font-size: 1.3rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--navy); border-bottom: 2px solid var(--navy); padding-bottom: 6px; margin: 0 0 10px; }
+.stage-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.stage-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-bottom: 2px solid var(--ink); padding: 6px 4px; }
+.stage-table td { border-bottom: 1px solid var(--border); padding: 6px 4px; vertical-align: top; }
+.stage-table td.num, .stage-table th.num { text-align: right; white-space: nowrap; }
+.stage-table tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: none; }
+.stage-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+.credits { font-size: 0.8rem; color: var(--muted); }
+.credits h3 { color: var(--ink); }
+.credits li { margin-bottom: 4px; }
+
+/* ===== Druck ===== */
+@page { size: A4; margin: 12mm 12mm 14mm; }
+@page cover { margin: 0; }
+
+@media print {
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.roadbook-page { background: #fff; }
+  .sheet { background: #fff; }
+  .rb-toolbar { display: none; }
+  .rb-doc { padding: 0; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; break-after: page; }
+  .sheet.cover { page: cover; width: 210mm; height: 297mm; }
+  .sheet:last-child { break-after: auto; }
+  .region-text a { color: inherit; text-decoration: none; }
+  .climb-link { display: none; }
+}

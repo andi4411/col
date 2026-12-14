@@ -1,0 +1,139 @@
+/* Poster der Anstiege (poster.html). Drei Stile: Nacht, Papier, Alpenglühen.
+   Maße in mm, damit Bildschirm und Druck gleich aussehen; --k skaliert Schrift mit dem Format (A3 = 1). */
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: #d9d4c8;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ---- Farben je Stil ---- */
+.style-night { --bg: #10203a; --ink: #f3f6fb; --muted: #8ea3c0; --accent: #d4a72c; --line: rgba(255,255,255,0.18); --tile: rgba(255,255,255,0.04); --done: #5fd38d; }
+.style-paper { --bg: #fbf8f1; --ink: #172a45; --muted: #6b7a90; --accent: #2a5590; --line: #d8d0bf; --tile: #ffffff; --done: #2f9e5b; }
+.style-glow  { --bg: #2a1730; --ink: #fff3e6; --muted: #c79a8e; --accent: #ff9f5a; --line: rgba(255,214,170,0.2); --tile: rgba(255,200,150,0.05); --done: #ffd166; }
+
+/* ---- Bedienleiste ---- */
+.toolbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 16px; background: #172a45; color: #fff; font-size: 14px;
+}
+.toolbar label { display: flex; align-items: center; gap: 6px; }
+.toolbar select, .toolbar button { font: inherit; padding: 5px 8px; border-radius: 3px; border: 1px solid #50627d; }
+.toolbar button { background: #2f9e5b; color: #fff; border-color: #2f9e5b; font-weight: 700; cursor: pointer; }
+.toolbar button:disabled { background: #50627d; border-color: #50627d; cursor: wait; }
+.tb-brand { letter-spacing: 0.12em; }
+.tb-hint { font-size: 12px; color: #9fb6d6; flex-basis: 100%; }
+
+/* ---- Blatt ---- */
+.sheet {
+  --k: 1; --cols: 5;
+  width: var(--w, 297mm);
+  min-height: var(--h, 420mm);
+  margin: 24px auto;
+  padding: calc(16mm * var(--k)) calc(15mm * var(--k)) calc(10mm * var(--k));
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  display: flex; flex-direction: column;
+  font-size: calc(3.4mm * var(--k));
+  position: relative;
+  overflow: hidden;
+}
+/* feine Höhenlinien als Hintergrund-Muster oben rechts (nur Gestaltung) */
+.sheet::before {
+  content: ""; position: absolute; right: -30%; top: -25%; width: 90%; height: 60%;
+  background: repeating-radial-gradient(ellipse at center, transparent 0 calc(5mm * var(--k)), var(--line) calc(5mm * var(--k)) calc(5.25mm * var(--k)));
+  opacity: 0.6; pointer-events: none;
+}
+.p-status { padding: 20mm; }
+
+.p-header { position: relative; }
+.p-kicker {
+  display: inline-block; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase;
+  font-size: calc(4.2mm * var(--k)); color: var(--bg); background: var(--accent); padding: 1.2mm 3mm;
+}
+.p-title {
+  margin: calc(3mm * var(--k)) 0 calc(2mm * var(--k));
+  font-size: calc(17mm * var(--k)); line-height: 0.95; font-weight: 900; text-transform: uppercase; letter-spacing: -0.01em;
+}
+.p-subtitle { font-size: calc(4.2mm * var(--k)); color: var(--muted); letter-spacing: 0.04em; }
+[contenteditable]:hover { outline: 1px dashed var(--muted); outline-offset: 2px; }
+[contenteditable]:focus { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+.p-ridge { margin: calc(4mm * var(--k)) calc(-15mm * var(--k)) 0; background: var(--bg); position: relative; }
+.p-ridge svg { display: block; width: 100%; height: auto; }
+
+.p-stats {
+  display: flex; gap: calc(6mm * var(--k)); padding: calc(4mm * var(--k)) 0; margin-bottom: calc(4mm * var(--k));
+  border-top: 0.6mm solid var(--accent); border-bottom: 0.3mm solid var(--line);
+}
+.p-stats div { flex: 1; min-width: 0; }
+.p-stats b { display: block; font-size: calc(9mm * var(--k)); font-weight: 900; line-height: 1; }
+.p-stats span { display: block; margin-top: 1mm; font-size: calc(3mm * var(--k)); color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.p-label { font-size: calc(3mm * var(--k)); font-weight: 800; letter-spacing: 0.25em; text-transform: uppercase; color: var(--muted); margin-bottom: 2mm; }
+.p-badges { margin-bottom: calc(5mm * var(--k)); }
+.p-badge-row { display: flex; flex-wrap: wrap; gap: calc(3mm * var(--k)); }
+.p-badge { width: calc(24mm * var(--k)); text-align: center; font-size: calc(2.6mm * var(--k)); font-weight: 700; line-height: 1.2; }
+.p-badge svg { width: calc(15mm * var(--k)); height: calc(15mm * var(--k)); display: block; margin: 0 auto 1mm; }
+.p-badge span { color: var(--muted); font-weight: 600; }
+
+/* ---- Kacheln ---- */
+.p-tiles {
+  display: grid; grid-template-columns: repeat(var(--cols), 1fr);
+  gap: calc(2.5mm * var(--k));
+  font-size: calc(3.4mm * var(--k) * 5 / var(--cols));
+  flex: 1; align-content: start;
+}
+.p-group {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 2mm; margin-top: 2mm;
+  font-size: calc(3.4mm * var(--k)); font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase;
+  border-bottom: 0.3mm solid var(--line); padding-bottom: 1mm;
+}
+.p-group span:last-child { margin-left: auto; color: var(--muted); letter-spacing: 0.05em; }
+.p-group .flag { letter-spacing: 0; }
+.p-tile {
+  background: var(--tile); border: 0.3mm solid var(--line); border-top: 0.8mm solid var(--ink);
+  padding: 0.7em 0.7em 0.6em; break-inside: avoid; page-break-inside: avoid;
+  display: flex; flex-direction: column;
+}
+.p-tile.done { border-top-color: var(--done); }
+.p-tile.open { opacity: 0.62; border-top-color: var(--muted); }
+.p-tile-head { display: flex; justify-content: space-between; align-items: center; min-height: 1.3em; }
+.p-num { font-weight: 900; font-size: 1.15em; color: var(--muted); }
+.p-check svg { width: 1.4em; height: 1.4em; display: block; }
+.p-check-open { width: 1.15em; height: 1.15em; border-radius: 50%; border: 0.25mm dashed var(--muted); }
+.p-art svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin: 0.2em 0 0.3em; }
+.p-name { font-weight: 800; font-size: 1.05em; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.02em; }
+.p-from { color: var(--muted); font-size: 0.82em; margin-top: 0.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-facts { font-size: 0.85em; margin-top: 0.35em; }
+.p-cat { align-self: flex-start; margin-top: 0.45em; font-size: 0.72em; font-weight: 800; padding: 0.15em 0.5em; letter-spacing: 0.06em; }
+
+.p-footer {
+  display: flex; justify-content: space-between; gap: 6mm; margin-top: calc(6mm * var(--k));
+  padding-top: 2mm; border-top: 0.3mm solid var(--line);
+  font-size: calc(2.4mm * var(--k)); color: var(--muted);
+}
+
+/* ---- Druck ---- */
+@media print {
+  body { background: none; }
+  .toolbar { display: none; }
+  .sheet { margin: 0; box-shadow: none; min-height: var(--h); }
+  [contenteditable]:hover, [contenteditable]:focus { outline: none; }
+}
+
+/* ---- Auf eine Seite einpassen (Schalter in der Bedienleiste) ---- */
+.p-inner { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+.sheet.fit { height: var(--h); min-height: 0; }
+@media print {
+  /* knapp unter der Seitenhöhe, sonst hängt der Browser wegen Rundung eine leere 2. Seite an;
+     der schmale Rest unten bekommt die Hintergrundfarbe des Stils */
+  body { background: var(--bg); }
+  .sheet.fit { height: calc(var(--h) - 0.6mm); }
+  html, body { height: auto; overflow: hidden; }
+}
