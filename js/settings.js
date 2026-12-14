@@ -262,6 +262,9 @@ export const CLIMB_SIDES = {
   blockKeepFreeM: 300,         // nicht sperren, wo eine andere Auffahrt so nah vorbeiführt (gemeinsame Straße)
   maxSides: 6,
   minAvgGradient: 3,           // flacher = lange Anfahrt übers Hochland, keine richtige Auffahrt (wie im Verzeichnis)
+  // „Deine Anfahrt“ zählt oft nur das obere Stück (Suche stoppt an Gegenabfahrten). Eine Auffahrt über deine
+  // Straße (500 m unterhalb deines Fußes) erscheint trotzdem, wenn sie mind. so viel mal mehr Hm hat.
+  fullerGainFactor: 1.5,
   // Farben der Auffahrten (Karte und Liste), in dieser Reihenfolge
   colors: ['#e3b505', '#2a5590', '#2e9e5b', '#1b2a41', '#c2453a', '#8e5bb5'],
   colorNames: ['gelb', 'blau', 'grün', 'schwarz', 'rot', 'lila'],

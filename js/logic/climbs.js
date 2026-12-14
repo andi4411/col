@@ -76,7 +76,7 @@ export async function findClimbs(config, start, wishDistanceKm, bikeType = DEFAU
     // Je Radtyp eigener Zwischenspeicher (andere Route, anderer Anstieg). Rennrad ohne Zusatz,
     // damit bereits gespeicherte Rennrad-Ergebnisse weiter gelten.
     const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
-    const cacheKey = `climb:v7:${bikeKey}${pass.id}:${start.lat.toFixed(3)},${start.lon.toFixed(3)}`;
+    const cacheKey = `climb:v8:${bikeKey}${pass.id}:${start.lat.toFixed(3)},${start.lon.toFixed(3)}`;
     let result = readCache(cacheKey);
 
     if (!result) {
@@ -192,6 +192,8 @@ export function analyseApproach(pass, route, bike, segmentOptions = {}) {
     // Belag auf dem Anstieg (Fuß → Gipfel)
     surface: surfaceStats(rawProfile, route.extras, stats.startDistM, stats.endDistM),
     approachDistanceM: Math.round(route.distanceM),
+    // Punkt der Anfahrt ca. 500 m unterhalb des Fußes: zeigt, über welche Straße man kommt (für „andere Auffahrten“)
+    approachPoint: pointBefore(profile, segment.startIndex, 500),
     source: 'Höhen: OpenRouteService (cycling-road), über 200 m geglättet',
   };
 }
@@ -357,4 +359,13 @@ function lowestWithDips(profile, endIndex) {
     i = minIdx - 1;
   }
   return lowest;
+}
+
+// Punkt [lat, lon] etwa beforeM Meter vor Index index im Profil (oder null, wenn die Route dort erst beginnt)
+function pointBefore(profile, index, beforeM) {
+  const target = profile[index].dist - beforeM;
+  if (target < 0) return null;
+  let i = index;
+  while (i > 0 && profile[i].dist > target) i--;
+  return [round5(profile[i].lat), round5(profile[i].lon)];
 }

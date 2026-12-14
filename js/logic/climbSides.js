@@ -48,6 +48,22 @@ function sameRoad(a, b) {
   return !(hasOwnClimb(a, b) && hasOwnClimb(b, a));
 }
 
+// Ist Auffahrt a gleich „deiner Anfahrt“ p? „deine Anfahrt“ ist oft nur das obere Teilstück (Auerberg: 1,5 km
+// Gipfelstraße ab einer Kreuzung, die auf ALLEN Auffahrten liegt) – dann taugt der Linienvergleich nicht.
+// Entscheidend ist, woher du kamst: Führt a über den Punkt deiner Anfahrt 500 m unterhalb des Fußes
+// (approachPoint), ist es deine Straße (nur länger). Sonst ist a eine eigene Auffahrt, außer sie beginnt auf
+// deinem Stück oder hat kein eigenes Steigungsstück. Ohne approachPoint (alte Daten): wie sameRoad.
+function sameAsPiece(a, p) {
+  if (!p.approachPoint) return sameRoad(a, p);
+  const [lat, lon] = p.approachPoint;
+  // Deine Straße – aber mit deutlich mehr Höhenmetern ist sie die ganze Auffahrt, von der „deine Anfahrt“
+  // nur das obere Stück zählt (Auerberg ab Marktoberdorf: 1,5 km gezählt, ganze Auffahrt ab Stötten 7,3 km).
+  if (a.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= CLIMB_SIDES.sameRoadToleranceM)) {
+    return a.gainM < CLIMB_SIDES.fullerGainFactor * p.gainM;
+  }
+  return footOn(a, p) || !hasOwnClimb(a, p);
+}
+
 // Höhenmeter, die a auf Straßenstücken sammelt, die nicht auf der Linie von b liegen
 function hasOwnClimb(a, b) {
   const tol = CLIMB_SIDES.sameRoadShareToleranceM;
@@ -188,10 +204,13 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
   const fuller = startOnClimb
     ? usable.filter((s) => sameRoad(climb, s) && s.gainM > climb.gainM).sort((a, b) => b.gainM - a.gainM)[0]
     : null;
+  // „Deine Anfahrt“ ist oft nur das obere Teilstück einer Auffahrt (die Erkennung in der Suche stoppt an
+  // flachen Stellen und Gegenabfahrten; Auerberg: nur 1,5 km Gipfelstraße ab einer Kreuzung). Gegen sie wird
+  // deshalb mit sameAsPiece verglichen – sonst fielen alle Auffahrten weg, die über diese Straße hinaufführen.
   const sides = fuller ? [] : [{ ...climb, isSearchSide: true }];
   for (const side of fuller ? [fuller, ...usable.filter((s) => s !== fuller)] : usable) {
     if (sides.length >= CLIMB_SIDES.maxSides) break;
-    if (sides.some((s) => sameRoad(s, side))) continue;
+    if (sides.some((s) => (s.isSearchSide ? sameAsPiece(side, s) : sameRoad(s, side)))) continue;
     sides.push(side);
   }
 
