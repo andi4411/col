@@ -265,6 +265,14 @@ export const CLIMB_SIDES = {
   // „Deine Anfahrt“ zählt oft nur das obere Stück (Suche stoppt an Gegenabfahrten). Eine Auffahrt über deine
   // Straße (500 m unterhalb deines Fußes) erscheint trotzdem, wenn sie mind. so viel mal mehr Hm hat.
   fullerGainFactor: 1.5,
+  // Fuß einer ganzen Auffahrt feiner setzen (refineWholeAscentFoot in climbs.js): Senke nach einem kleinen
+  // Buckel am Fuß (höchstens footDipLiftM bzw. footDipShare der Hm darüber, mind. footDipMinDropM tief) und
+  // fast flache Anfahrt (nächste footCheckLengthM Meter unter footMinGradientPercent) zählen nicht mit.
+  footDipLiftM: 40,
+  footDipShare: 0.15,
+  footDipMinDropM: 3,
+  footCheckLengthM: 500,
+  footMinGradientPercent: 4,
   // Farben der Auffahrten (Karte und Liste), in dieser Reihenfolge
   colors: ['#e3b505', '#2a5590', '#2e9e5b', '#1b2a41', '#c2453a', '#8e5bb5'],
   colorNames: ['gelb', 'blau', 'grün', 'schwarz', 'rot', 'lila'],

@@ -76,7 +76,7 @@ export async function findClimbs(config, start, wishDistanceKm, bikeType = DEFAU
     // Je Radtyp eigener Zwischenspeicher (andere Route, anderer Anstieg). Rennrad ohne Zusatz,
     // damit bereits gespeicherte Rennrad-Ergebnisse weiter gelten.
     const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
-    const cacheKey = `climb:v8:${bikeKey}${pass.id}:${start.lat.toFixed(3)},${start.lon.toFixed(3)}`;
+    const cacheKey = `climb:v9:${bikeKey}${pass.id}:${start.lat.toFixed(3)},${start.lon.toFixed(3)}`;
     let result = readCache(cacheKey);
 
     if (!result) {
@@ -194,6 +194,8 @@ export function analyseApproach(pass, route, bike, segmentOptions = {}) {
     approachDistanceM: Math.round(route.distanceM),
     // Punkt der Anfahrt ca. 500 m unterhalb des Fußes: zeigt, über welche Straße man kommt (für „andere Auffahrten“)
     approachPoint: pointBefore(profile, segment.startIndex, 500),
+    // … und ca. 10 km unterhalb (bzw. dein Start): von dort misst „andere Auffahrten“ die ganze Auffahrt deiner Straße
+    approachFarPoint: pointBefore(profile, segment.startIndex, 10000) || [round5(profile[0].lat), round5(profile[0].lon)],
     source: 'Höhen: OpenRouteService (cycling-road), über 200 m geglättet',
   };
 }
@@ -283,6 +285,10 @@ export function climbSegmentEndingAt(profile, nearIndex, { ignoreDips = false } 
     startIndex++;
   }
 
+  // 5. Nur ganze Auffahrten (andere Auffahrten): Fuß feiner setzen, damit er dort liegt, wo es wirklich
+  //    losgeht (Wunsch des Nutzers, Auerberg: ab Bernbeuren/Stötten/Oberkehlen, nicht weit draußen im Tal).
+  if (ignoreDips) startIndex = refineWholeAscentFoot(profile, startIndex, endIndex);
+
   return { startIndex, endIndex, start: profile[startIndex], end: profile[endIndex] };
 }
 
@@ -368,4 +374,36 @@ function pointBefore(profile, index, beforeM) {
   let i = index;
   while (i > 0 && profile[i].dist > target) i--;
   return [round5(profile[i].lat), round5(profile[i].lon)];
+}
+
+// Fuß einer ganzen Auffahrt verfeinern (Einstellungen CLIMB_SIDES.foot…):
+// a) Kleiner Buckel am Fuß: Geht es danach wieder hinab (Senke, höchstens footDipLiftM über dem Fuß),
+//    beginnt der Anstieg in der letzten solchen Senke (Auerberg ab Oberkehlen: 735 → 769 → 749 m, dann hinauf).
+// b) Fast flache Anfahrt abschneiden: solange die nächsten footCheckLengthM Meter weniger als
+//    footMinGradientPercent haben (Auerberg ab Bernbeuren: erst 1,8 km mit ca. 2 %, dann richtig bergauf).
+function refineWholeAscentFoot(profile, startIndex, endIndex) {
+  const { footDipLiftM, footDipShare, footDipMinDropM, footCheckLengthM, footMinGradientPercent } = CLIMB_SIDES;
+  const base = profile[startIndex].ele;
+  const limit = base + Math.min(footDipLiftM, footDipShare * (profile[endIndex].ele - base));
+  let foot = startIndex;
+  let highest = base;
+  for (let i = startIndex + 1; i < endIndex; i++) {
+    const ele = profile[i].ele;
+    if (ele > limit) break; // höherer Buckel = echter Anstieg, nicht überspringen
+    highest = Math.max(highest, ele);
+    const isLow = ele <= profile[i - 1].ele && ele <= profile[i + 1].ele;
+    if (isLow && highest - ele >= footDipMinDropM) {
+      foot = i;
+      highest = ele;
+    }
+  }
+  while (foot < endIndex) {
+    const here = profile[foot];
+    const aheadDist = Math.min(here.dist + footCheckLengthM, profile[endIndex].dist);
+    const span = aheadDist - here.dist;
+    if (span <= 0) break;
+    if (((elevationAt(profile, aheadDist) - here.ele) / span) * 100 >= footMinGradientPercent) break;
+    foot++;
+  }
+  return foot;
 }

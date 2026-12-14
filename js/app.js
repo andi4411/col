@@ -653,6 +653,12 @@ async function toggleSides(climb) {
     });
     // ausgewählt = „deine Anfahrt“ (fehlt, wenn dein Start schon am Berg liegt → keine ausgewählt)
     entry.chosen = entry.sides.findIndex((s) => s.isSearchSide);
+    // „Deine Anfahrt“ war nur ein Teilstück → die Liste zeigt die ganze Auffahrt (Häkchen bleibt, wie es war)
+    const own = entry.sides[entry.chosen];
+    if (own?.extendsSearch) {
+      const pos = state.climbs.findIndex((c) => c.id === climb.id);
+      if (pos >= 0) state.climbs[pos] = own;
+    }
   } catch (error) {
     entry.error = `Auffahrten konnten nicht berechnet werden: ${error.message} Zum erneuten Versuch zu- und wieder aufklappen.`;
   } finally {

@@ -64,6 +64,29 @@ function sameAsPiece(a, p) {
   return footOn(a, p) || !hasOwnClimb(a, p);
 }
 
+// Ganze Auffahrt über deine Straße, gemessen ab climb.approachFarPoint (oder null). Eigener Zwischenspeicher,
+// weil sie vom Startort abhängt (die übrigen Auffahrten nicht).
+async function wholeAscentFromYourRoute(config, climb, bike, bikeKey) {
+  if (!climb.approachFarPoint) return null;
+  const [lat, lon] = climb.approachFarPoint;
+  const key = `sideown:v2:${bikeKey}${climb.id}:${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const cached = readCache(key);
+  if (cached) return cached.side || null;
+  // über den Punkt deiner Anfahrt (approachPoint) und deinen Fuß → genau deine Straße, nicht die, die der Routenplaner wählt
+  const via = [climb.approachPoint, climb.line[0]].filter(Boolean).map(([la, lo]) => ({ lat: la, lon: lo }));
+  const side = await measureFrom(config, climb, { lat, lon }, bike, null, via);
+  if (side) {
+    try {
+      side.footPlace = (await placeInfoAt(config, side.line[0][0], side.line[0][1]))?.place || null;
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error;
+      side.footPlace = null;
+    }
+  }
+  writeCache(key, { side });
+  return side;
+}
+
 // Höhenmeter, die a auf Straßenstücken sammelt, die nicht auf der Linie von b liegen
 function hasOwnClimb(a, b) {
   const tol = CLIMB_SIDES.sameRoadShareToleranceM;
@@ -107,12 +130,12 @@ function blockPoint(side, others) {
 }
 
 // Auffahrt aus einem Ausgangspunkt messen (oder null). avoid: GeoJSON-MultiPolygon gesperrter Stellen
-async function measureFrom(config, climb, origin, bike, avoid = null) {
+async function measureFrom(config, climb, origin, bike, avoid = null, via = []) {
   const pass = { id: climb.id, osmId: climb.osmId ?? null, name: climb.name, lat: climb.lat, lon: climb.lon };
   let route;
   try {
     // Ausgangspunkt liegt irgendwo im Gelände → auf die nächste Straße „einrasten“ lassen (-1 = beliebig weit)
-    route = await routeWithElevation(config, [{ ...origin, snapRadiusM: -1 }, { lat: climb.lat, lon: climb.lon }],
+    route = await routeWithElevation(config, [{ ...origin, snapRadiusM: -1 }, ...via, { lat: climb.lat, lon: climb.lon }],
       bike.orsProfile, { avoidPolygons: avoid });
   } catch (error) {
     if (error.status === 401 || error.status === 403 || error.status === 429) throw error;
@@ -140,7 +163,7 @@ async function measureFrom(config, climb, origin, bike, avoid = null) {
 export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE, onProgress = () => {}) {
   const bike = BIKE_TYPES[bikeType] || BIKE_TYPES[DEFAULT_BIKE_TYPE];
   const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
-  const cacheKey = `sides:v8:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
+  const cacheKey = `sides:v9:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
   let found = readCache(cacheKey);
 
   if (!found) {
@@ -207,10 +230,24 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
   // „Deine Anfahrt“ ist oft nur das obere Teilstück einer Auffahrt (die Erkennung in der Suche stoppt an
   // flachen Stellen und Gegenabfahrten; Auerberg: nur 1,5 km Gipfelstraße ab einer Kreuzung). Gegen sie wird
   // deshalb mit sameAsPiece verglichen – sonst fielen alle Auffahrten weg, die über diese Straße hinaufführen.
-  const sides = fuller ? [] : [{ ...climb, isSearchSide: true }];
-  for (const side of fuller ? [fuller, ...usable.filter((s) => s !== fuller)] : usable) {
+  // Gibt es die ganze Auffahrt über deine Straße (führt über approachPoint, deutlich mehr Hm), tritt sie an die
+  // Stelle des Teilstücks (Wunsch des Nutzers: Auerberg „deine Anfahrt“ ab Bernbeuren statt 1,5 km ab der
+  // Kreuzung).
+  // Zuerst die ganze Auffahrt genau über deine Straße: gemessen ab approachFarPoint (10 km unterhalb deines
+  // Fußes auf deiner Route) – die Suche aus festen Himmelsrichtungen findet diese Straße nicht immer.
+  const yours = fuller || startOnClimb ? null : await wholeAscentFromYourRoute(config, climb, bike, bikeKey);
+  const yoursUsable = yours && !(bike.pavedOnly && !isRoadBikeSurface(yours.surface))
+    && yours.avgGradient >= CLIMB_SIDES.minAvgGradient
+    && yours.gainM >= CLIMB_SIDES.fullerGainFactor * climb.gainM;
+  const extension = fuller || !yoursUsable ? null : yours;
+  const own = extension
+    ? { ...extension, isSearchSide: true, extendsSearch: true, wholeAscent: true }
+    : { ...climb, isSearchSide: true };
+  const sides = fuller ? [] : [own];
+  const rest = fuller ? [fuller, ...usable.filter((s) => s !== fuller)] : usable.filter((s) => s !== extension);
+  for (const side of rest) {
     if (sides.length >= CLIMB_SIDES.maxSides) break;
-    if (sides.some((s) => (s.isSearchSide ? sameAsPiece(side, s) : sameRoad(s, side)))) continue;
+    if (sides.some((s) => (s.isSearchSide && !s.extendsSearch ? sameAsPiece(side, s) : sameRoad(s, side)))) continue;
     sides.push(side);
   }
 
