@@ -2,6 +2,8 @@
 
 **Name der App: COL** (französisch für Pass; Entscheidung des Nutzers, 11.12.2026). Der Projektordner heißt weiter `Rennrad-Roadbook`. Datenbankname `rennrad-roadbook` und Sicherungsformat `rennrad-roadbook-sicherung` bleiben absichtlich unverändert, damit gespeicherte Daten und alte Sicherungen weiter funktionieren.
 
+Untertitel in der Kopfzeile: „It’s all about uphill“ (Wunsch des Nutzers, 14.12.2026).
+
 Ein Planer für Rennrad-Touren rund um Anstiege, der im Browser läuft (später auch gut auf dem Handy).
 
 ---
@@ -162,6 +164,7 @@ HC     ab 80.000
 - `js/config.example.js` (wird committet): Vorlage ohne echten Schlüssel.
 - `js/config.js` (in `.gitignore`, wird **nie** hochgeladen): Kopie der Vorlage mit dem echten Schlüssel, trägt der Nutzer selbst ein.
 - **Online (GitHub Pages, Entscheidung des Nutzers 14.12.2026): jeder Nutzer bringt seinen eigenen kostenlosen Schlüssel mit.** Fehlt `js/config.js` (online immer), zeigt die App oben einen Kasten mit Anleitung (account.heigit.org → API Keys → einfügen). Der Schlüssel wird mit einer kleinen Ortssuche geprüft (`testKey`) und nur im Browser gespeichert (localStorage `col-ors-key`, `saveBrowserKey`/`clearBrowserKey` in `loadConfig.js`). Knopf „Schlüssel“ / „Schlüssel fehlt“ oben rechts öffnet den Kasten wieder (dort auch löschen); „Später“ blendet ihn für die Sitzung aus. `config.js` hat Vorrang – auf dem eigenen Rechner gibt es weder Kasten noch Knopf. Anstiege-Verzeichnis, Routen, Ordner, Poster und Roadbook gehen ohne Schlüssel. Daten jedes Freundes liegen in seinem Browser (IndexedDB je Adresse).
+- **Veröffentlichen (GitHub Pages):** Repository `https://github.com/andi4411/col` (öffentlich), Seite `https://andi4411.github.io/col/`. Git-Remote `github`. Hochgeladen wird **nicht** `main`, sondern der Zweig `online`: je Veröffentlichung ein Commit mit dem aktuellen Inhalt (`git commit-tree "HEAD^{tree}" -p online`) und Absender `andi4411 <andi4411@users.noreply.github.com>` (Autor UND Committer per Umgebungsvariablen) – so steht die Firmen-E-Mail aus dem lokalen Verlauf nicht öffentlich. Dann `git branch -f online <commit>` und `git push github online:main` (Anmeldung über Git Credential Manager im Browser; beim ersten Mal im Terminal-Reiter starten, sonst ist das Fenster versteckt). Vorher prüfen: `js/config.js` nicht im Baum. Pages: Settings → Pages → Branch `main`, Ordner `/ (root)`.
 - Hinweis: Bei einer reinen Browser-App ist der Schlüssel technisch im Browser sichtbar. Für die lokale Nutzung ist das in Ordnung; bevor die App öffentlich online geht, braucht es einen kleinen Server, der den Schlüssel versteckt.
 
 ### Geplante Ordnerstruktur
