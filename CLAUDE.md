@@ -174,6 +174,7 @@ Rennrad-Roadbook/
 ├─ roadbook.html         Roadbook zum Drucken / als PDF (css/roadbook.css)
 ├─ poster.html           Pässe-Poster zum Drucken / als PDF (css/poster.css)
 ├─ anstiege-bauen.html   Bauseite für data/anstiege.json (nur für Entwickler)
+├─ auffahrten-bauen.html Bauseite für data/auffahrten.json (nur für Entwickler, über mehrere Tage)
 ├─ css/style.css
 ├─ js/
 │  ├─ config.example.js  Vorlage für API-Schlüssel & Adressen
@@ -183,7 +184,7 @@ Rennrad-Roadbook/
 │  ├─ app.js             Steuerung der Seiten
 │  ├─ api/               geocode.js, ors.js, overpass.js, quaeldich.js, wikipedia.js
 │  ├─ logic/             climbs.js, climbSides.js, categories.js, profile.js, roundtrip.js, overlap.js, ridingTime.js, regionText.js, gpx.js, savedRoute.js, folderZip.js, surface.js, folderDays.js, alpineBuild.js, climbDirectory.js
-│  ├─ anstiege/          builder.js (Bauseite)
+│  ├─ anstiege/          builder.js (Bauseite Verzeichnis), auffahrtenBuilder.js (Bauseite Auffahrten)
 │  ├─ roadbook/          roadbook.js (Druckseite), coverArt.js (Cover + Ordnerbilder), poster.js
 │  ├─ storage/           cache.js (Zwischenspeicher), storage.js (Routen & Ordner, IndexedDB)
 │  └─ ui/                map.js, climbList.js, routeResult.js, elevationProfile.js, climbCards.js, regionTextView.js, library.js, climbDirectory.js, contourArt.js
@@ -192,6 +193,7 @@ Rennrad-Roadbook/
 ├─ data/anstiege.json             fertiges Verzeichnis (gebaut, nicht von Hand ändern)
 ├─ data/auffahrten-startpunkte.json feste Startpunkte für „Andere Auffahrten“ (von Hand)
 ├─ data/startorte-wikipedia.json   Talorte je Pass aus Wikipedia-Infoboxen (gebaut 15.12.2026)
+├─ data/auffahrten.json            vorab gemessene Auffahrten ab festen Startorten (gebaut, nicht von Hand ändern)
 ├─ start.cmd / start.ps1 Mini-Server zum Starten
 ├─ .claude/launch.json   Vorschau-Konfiguration
 ├─ .gitignore
@@ -277,6 +279,12 @@ Jeder Schritt endet mit: im Browser testen → funktioniert → Git-Commit.
   - **Kein Raten mehr:** Suche aus 6 Himmelsrichtungen + Sperrstellen aus (`CLIMB_SIDES.guessDirections: false`, Code bleibt). Knopf „Andere Auffahrten zeigen“ erscheint nur bei Anstiegen mit festen Startorten (`hasKnownStarts`); sonst genau ein Anstieg (vom Startort aus, wie vor Schritt 15). Zwischenspeicher `sides:v11:…`.
   - **Gleich nach der Suche ganz gemessen** (Wunsch des Nutzers nach Test ab Imst, 15.12.2026: Hahntennjoch erschien als Kat. 3 mit 3,3 km/296 Hm, Kühtai als Kat. 3 – abgeschnittene Stücke): `measureKnownSides` (app.js) rechnet nach `findClimbs` für jeden Anstieg mit festen Startorten `findClimbSides` und ersetzt den Listeneintrag durch die gewählte ganze Auffahrt. Mit Startorten zeigt `findClimbSides` NUR Auffahrten ab Startorten (die auf deiner Straße zuerst als „deine Anfahrt“, sonst die mit dem nächsten Fuß), nie das Suchstück. Bei ≥ 2 Auffahrten ist die Auswahl in der Liste immer offen; der Knopf schaltet nur die Karte („… auf der Karte vergleichen“). Getestet Imst/80 km: Hahntennjoch HC 13,9 km ab Imst + ab Elmen, Kühtai HC 17,8 km ab Oetz + ab Kematen, Piller Höhe 4,4 km ab Fließ (Wenns-Seite fehlt), Suche ca. 1–2 min beim ersten Mal, danach Zwischenspeicher.
   - Kleine Hügel (Auerberg, Hoher Peißenberg …) haben fast nie eine Pass-Infobox → Startpunkte von Hand in `auffahrten-startpunkte.json`. Hoher Peißenberg (vom Nutzer auf einem Bild markiert, 15.12.2026): ab Hohenpeißenberg 3,2 km/208 Hm (Kat. 3) und Waldstraße ab Peißenberg über Hochreuth 6,4 km/351 Hm (Kat. 2). Vom Nutzer geprüft und abgenommen (15.12.2026): Auerberg, Kühtai, Hahntennjoch – dort nichts mehr ändern.
+- [x] **Schritt 15c – Auffahrten vorab berechnet** (Entscheidung des Nutzers, 15.12.2026): Auffahrten ab festen Startorten werden einmal in `data/auffahrten.json` gerechnet statt bei jeder Suche live.
+  - Bauseite `auffahrten-bauen.html` (`js/anstiege/auffahrtenBuilder.js`): Warteschlange = alle Pässe mit festen Startorten (gleiche Regeln wie `wikiTowns`/`knownStartsOf` in climbSides.js: `pruefen` und `keinOrt` übersprungen), die in der quäldich-Datei stehen. Gemessen mit `knownStartSides` (gleiche Funktion wie die Planung) im Modus `strict` (jeder Fehler außer 404/„Ort nicht gefunden“ bricht ab, damit nichts still fehlt). Stand in eigener IndexedDB `col-auffahrten-bau`, fertige Pässe werden übersprungen, Fehler 429 → „Tageslimit erreicht – morgen weiter“. Knöpfe: Weiterrechnen, Anhalten, Datei herunterladen, vorhandene auffahrten.json einlesen, Entwurf verwerfen; Feld „Nur diese Pässe“ (TextIDs) zum Testen; Radtyp wählbar (Rennrad zuerst, Gravel getrennt). Anfragen heute werden im Browser gezählt (`orsUsage` in ors.js, `geocodeUsage` in geocode.js).
+  - Umfang (15.12.2026): 646 Pässe, 1.195 Startorte → ca. 1.195 Routing- + 1.190 Ortssuche-Anfragen je Radtyp (Ortssuche-Kontingent ca. 1.000/Tag → mind. 2 Tage). Ca. 10 KB je Pass → fertige Datei etwa 6–8 MB.
+  - Format: `{ format: "col-auffahrten", version: 1, builtAt, source, passes: { <TextID>: { name, lat, lon, starts, road: { builtAt, sides, notes }, gravel? } } }`. `sides` = Ergebnis von `knownStartSides` (Felder wie `analyseApproach` + `footPlace`, `startSource`; ohne id/osmId/name). `starts` = Fingerabdruck der Startorte (`startsFingerprint`): Ändern sie sich (z. B. neuer Punkt in auffahrten-startpunkte.json), gilt der Pass als nicht vorhanden → live rechnen, auf der Bauseite wieder „offen“.
+  - Planung (`findClimbSides`): zuerst die Datei (`precomputedSidesFor`), dann Zwischenspeicher `sides:v11`, dann live. Pässe mit Startorten brauchen so keine ORS-Anfrage mehr (die Anfrage `wholeAscentFromYourRoute` wird erst nach dem Zweig für feste Startorte gestellt). Fehler 429 bei der Ortssuche bricht jetzt ab statt die Auffahrt still wegzulassen (geocode.js gibt `error.status` mit).
+  - Probelauf 15.12.2026 (5 Pässe, 11 Routing- + 6 Ortssuche-Anfragen): Hoher Peißenberg, Auerberg, Hahntennjoch, Kühtaisattel, Piller Höhe – Werte identisch mit der Live-Rechnung (Hahntennjoch ab Imst 13,9 km/1.107 Hm + ab Elmen 15,0 km/939 Hm; Kühtai ab Oetz 17,8 km/1.241 Hm + ab Kematen 23,6 km/1.411 Hm; Hoher Peißenberg Waldstraße 6,4 km/351 Hm + ab Hohenpeißenberg 3,2 km/208 Hm). Suche Imst/80 km: für diese Pässe 0 Zusatzanfragen (nur Holzleitensattel und Fernpass noch live), Peißenberg/30 km: 1 Anfrage insgesamt.
 - [ ] **Schritt 13 – Handy-Feinschliff:** Bedienung auf kleinen Bildschirmen testen und verbessern.
 - [ ] **Später (optional):** Online-Datenbank mit Benutzerkonto; Schlüssel hinter einem eigenen kleinen Server verstecken; App veröffentlichen.
 

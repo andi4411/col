@@ -113,6 +113,59 @@ export function loadStartLists() {
   return startListsPromise;
 }
 
+// Vorab berechnete Auffahrten (data/auffahrten.json, gebaut mit auffahrten-bauen.html): Für Pässe darin
+// rechnet die Planung die Auffahrten ab festen Startorten NICHT mehr live mit OpenRouteService, sondern
+// nimmt sie aus der Datei. Fehlt ein Pass (oder haben sich seine Startorte seitdem geändert), wird wie
+// bisher live gerechnet. Einmal laden, dann im Speicher.
+let precomputedPromise = null;
+let precomputed = null;
+export function loadPrecomputedSides() {
+  if (!precomputedPromise) {
+    precomputedPromise = fetch('data/auffahrten.json', { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((data) => {
+        precomputed = data?.format === 'col-auffahrten' ? data : { passes: {} };
+        return precomputed;
+      });
+  }
+  return precomputedPromise;
+}
+
+// Alle festen Startorte eines Passes, wie knownStartSides sie benutzt (oder null).
+// Ergebnis: { points: [{ name, lat, lon, ueber }], towns: [Name], source: 'directory' | 'wikipedia' | null }
+export function knownStartsOf(lists, qid) {
+  if (!qid || qid === '_hinweis') return null;
+  const points = lists.points[qid] || [];
+  let towns = lists.towns[qid] || null;
+  let source = towns ? 'directory' : null;
+  if (!towns) {
+    towns = wikiTowns(lists, qid);
+    if (towns) source = 'wikipedia';
+  }
+  if (!points.length && !towns?.length) return null;
+  return { points, towns: towns || [], source };
+}
+
+// „Fingerabdruck“ der Startorte eines Passes: steht in data/auffahrten.json bei jedem Pass. Ändern sich die
+// Startorte später (z. B. neuer Punkt in auffahrten-startpunkte.json), passt er nicht mehr → live rechnen.
+export function startsFingerprint(lists, qid) {
+  const starts = knownStartsOf(lists, qid);
+  if (!starts) return '';
+  return JSON.stringify([starts.points.map((p) => [p.name, p.lat, p.lon, p.ueber || []]), starts.source, starts.towns]);
+}
+
+// Auffahrten eines Passes aus data/auffahrten.json (Kopie) oder null, wenn er dort nicht (aktuell) steht
+function precomputedSidesFor(climb, bikeType) {
+  const qid = climb.quaeldichId;
+  const entry = qid && precomputed?.passes?.[qid];
+  const forBike = entry?.[bikeType];
+  if (!forBike || !Array.isArray(forBike.sides) || !startLists) return null;
+  if (entry.starts !== startsFingerprint(startLists, qid)) return null;
+  // Name und id kommen immer vom Anstieg aus der Suche
+  return forBike.sides.map((s) => ({ ...JSON.parse(JSON.stringify(s)), id: climb.id, osmId: climb.osmId ?? null, name: climb.name }));
+}
+
 // Wikipedia-Talorte eines Passes aus der Datei (ohne „eher kein Talort“; unsichere Zuordnungen nur auf Wunsch)
 function wikiTowns(lists, qid) {
   const entry = qid && qid !== '_hinweis' ? lists.wiki[qid] : null;
@@ -136,20 +189,27 @@ export function hasKnownStarts(climb) {
 //    live aus Wikipedia nur mit CLIMB_SIDES.useWikipediaLive: Ort per Ortssuche,
 //    dann die ganze Auffahrt wie bei der Suche (Fuß wird verfeinert, Ortsmitte liegt oft im flachen Tal)
 // Gleiche Straße zweimal (z. B. Talort = eigener Startpunkt) zählt einmal (der erste bleibt).
-async function knownStartSides(config, climb, bike, onProgress) {
+// strict (Bauseite auffahrten-bauen.html): Jeder Fehler außer „keine Route“ (404) bzw. „Ort nicht gefunden“
+// bricht ab, damit keine Auffahrt still fehlt, nur weil der Dienst gerade nicht antwortete.
+// notes (optional): Liste, in die Bemerkungen geschrieben werden (Ort nicht gefunden, keine Route …).
+export async function knownStartSides(config, climb, bike, onProgress, { strict = false, notes = null } = {}) {
   const lists = await loadStartLists();
   const { points, towns } = lists;
   const qid = climb.quaeldichId;
+  const note = (text) => { if (notes) notes.push(text); };
   const result = [];
   const add = (side) => {
-    if (side && !result.some((s) => sameRoad(s, side))) result.push(side);
+    if (!side) return;
+    if (result.some((s) => sameRoad(s, side))) note(`ab ${side.footPlace}: gleiche Straße wie eine andere Auffahrt`);
+    else result.push(side);
   };
 
   for (const p of (qid && points[qid]) || []) {
     onProgress(`Miss Auffahrt ab ${p.name} …`);
     const via = (p.ueber || []).map(([lat, lon]) => ({ lat, lon }));
-    const side = await measureFrom(config, climb, { lat: p.lat, lon: p.lon }, bike, null, via, { fromStart: true });
+    const side = await measureFrom(config, climb, { lat: p.lat, lon: p.lon }, bike, null, via, { fromStart: true }, strict);
     if (side) add(Object.assign(side, { footPlace: p.name, startSource: 'list' }));
+    else note(`ab ${p.name}: keine Auffahrt messbar`);
   }
 
   let names = (qid && towns[qid]) || null;
@@ -158,7 +218,7 @@ async function knownStartSides(config, climb, bike, onProgress) {
     names = wikiTowns(lists, qid);
     source = 'wikipedia';
   }
-  if (!names && CLIMB_SIDES.useWikipediaLive) {
+  if (!names && CLIMB_SIDES.useWikipediaLive && !strict) {
     const wiki = await passValleyTowns(climb.name, { lat: climb.lat, lon: climb.lon }).catch(() => null);
     names = wiki?.towns || null;
     source = 'wikipedia';
@@ -170,11 +230,16 @@ async function knownStartSides(config, climb, bike, onProgress) {
       const places = await searchPlaces(config, name, { lat: climb.lat, lon: climb.lon });
       place = places.find((pl) => distanceM(pl.lat, pl.lon, climb.lat, climb.lon) <= CLIMB_SIDES.maxTownDistanceKm * 1000);
     } catch (error) {
-      if (error.status === 401 || error.status === 403) throw error;
+      // Schlüssel abgelehnt oder Kontingent erschöpft betrifft alles Weitere → abbrechen
+      if (error.status === 401 || error.status === 403 || error.status === 429 || strict) throw error;
     }
-    if (!place) continue; // Ort nicht (nahe genug) gefunden → diese Auffahrt fehlt einfach
-    const side = await measureFrom(config, climb, place, bike);
+    if (!place) { // Ort nicht (nahe genug) gefunden → diese Auffahrt fehlt einfach
+      note(`${name}: Ort nicht innerhalb von ${CLIMB_SIDES.maxTownDistanceKm} km gefunden`);
+      continue;
+    }
+    const side = await measureFrom(config, climb, place, bike, null, [], { ignoreDips: true }, strict);
     if (side) add(Object.assign(side, { footPlace: name.split(',')[0].trim(), startSource: source }));
+    else note(`ab ${name}: keine Auffahrt messbar (keine Route, zu flach oder zu klein)`);
   }
   return result;
 }
@@ -222,7 +287,8 @@ function blockPoint(side, others) {
 }
 
 // Auffahrt aus einem Ausgangspunkt messen (oder null). avoid: GeoJSON-MultiPolygon gesperrter Stellen
-async function measureFrom(config, climb, origin, bike, avoid = null, via = [], segmentOptions = { ignoreDips: true }) {
+// strict: nur „keine Route“ (404) ergibt null, jeder andere Fehler wird weitergegeben (Bauseite)
+async function measureFrom(config, climb, origin, bike, avoid = null, via = [], segmentOptions = { ignoreDips: true }, strict = false) {
   const pass = { id: climb.id, osmId: climb.osmId ?? null, name: climb.name, lat: climb.lat, lon: climb.lon };
   let route;
   try {
@@ -231,6 +297,7 @@ async function measureFrom(config, climb, origin, bike, avoid = null, via = [], 
       bike.orsProfile, { avoidPolygons: avoid });
   } catch (error) {
     if (error.status === 401 || error.status === 403 || error.status === 429) throw error;
+    if (strict && error.status !== 404) throw error;
     return null; // aus dieser Richtung keine Route
   }
   // etwas mehr Gegengefälle erlauben (CLIMB_SIDES.dipToleranceM), danach wieder zurückstellen
@@ -256,7 +323,10 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
   const bike = BIKE_TYPES[bikeType] || BIKE_TYPES[DEFAULT_BIKE_TYPE];
   const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
   const cacheKey = `sides:v11:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
-  let found = readCache(cacheKey);
+  // Zuerst die vorab berechnete Datei (ohne Anfragen an OpenRouteService), dann der Zwischenspeicher
+  await Promise.all([loadStartLists(), loadPrecomputedSides()]);
+  let found = CLIMB_SIDES.guessDirections ? null : precomputedSidesFor(climb, bikeType);
+  if (!found) found = readCache(cacheKey);
 
   if (!found) {
     // Zuerst die festen Startpunkte (eigene Liste, Talorte aus Verzeichnis-Liste oder Wikipedia)
@@ -329,13 +399,6 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
   // Gibt es die ganze Auffahrt über deine Straße (führt über approachPoint, deutlich mehr Hm), tritt sie an die
   // Stelle des Teilstücks (Wunsch des Nutzers: Auerberg „deine Anfahrt“ ab Bernbeuren statt 1,5 km ab der
   // Kreuzung).
-  // Zuerst die ganze Auffahrt genau über deine Straße: gemessen ab approachFarPoint (10 km unterhalb deines
-  // Fußes auf deiner Route) – die Suche aus festen Himmelsrichtungen findet diese Straße nicht immer.
-  const yours = fuller || startOnClimb || usable.some((s) => s.startSource && viaApproach(s, climb))
-    ? null : await wholeAscentFromYourRoute(config, climb, bike, bikeKey);
-  const yoursUsable = yours && !(bike.pavedOnly && !isRoadBikeSurface(yours.surface))
-    && yours.avgGradient >= CLIMB_SIDES.minAvgGradient
-    && yours.gainM >= CLIMB_SIDES.fullerGainFactor * climb.gainM;
   // Ein fester Startpunkt auf deiner Straße hat Vorrang (führt über deinen Anfahrtspunkt oder beginnt auf bzw.
   // unter deinem Stück): dann heißt „deine Anfahrt“ z. B. „ab Bernbeuren“ und beginnt genau dort.
   // Rangfolge: 1. führt über deinen Anfahrtspunkt, 2. beginnt auf deinem Stück, 3. dein Fuß liegt auf ihr – das
@@ -363,6 +426,14 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
         : { ...s, wholeAscent: true })));
     }
   }
+  // Sonst zuerst die ganze Auffahrt genau über deine Straße: gemessen ab approachFarPoint (10 km unterhalb deines
+  // Fußes auf deiner Route) – die Suche aus festen Himmelsrichtungen findet diese Straße nicht immer.
+  // (Erst hier, damit Pässe mit festen Startorten oben ohne diese Anfrage auskommen.)
+  const yours = fuller || startOnClimb || usable.some((s) => s.startSource && viaApproach(s, climb))
+    ? null : await wholeAscentFromYourRoute(config, climb, bike, bikeKey);
+  const yoursUsable = yours && !(bike.pavedOnly && !isRoadBikeSurface(yours.surface))
+    && yours.avgGradient >= CLIMB_SIDES.minAvgGradient
+    && yours.gainM >= CLIMB_SIDES.fullerGainFactor * climb.gainM;
   const knownOnYourRoad = fuller ? null : usable
     .filter((s) => s.startSource && s.gainM >= CLIMB_SIDES.knownMinGainShare * climb.gainM && rank(s) > 0)
     .sort((a, b) => rank(a) - rank(b) || b.gainM - a.gainM)[0];

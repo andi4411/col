@@ -1,23 +1,29 @@
 // Ortssuche über den Geocoding-Dienst von OpenRouteService (HeiGIT / Pelias).
 // Alle Ergebnisse kommen direkt vom Dienst – hier wird nichts erfunden.
 
+// Zähler der Anfragen (für die Bauseite auffahrten-bauen.html: Tageskontingent im Blick behalten)
+export const geocodeUsage = { requests: 0 };
+
 async function callGeocoder(config, path, params) {
   const url = new URL(`${config.geocodeBaseUrl}/${path}`);
   for (const [name, value] of Object.entries(params)) {
     url.searchParams.set(name, value);
   }
   // Der Schlüssel geht im Header mit, nicht in der Adresse.
+  geocodeUsage.requests++;
   const response = await fetch(url, {
     headers: { Authorization: config.orsApiKey, Accept: 'application/json' },
   });
   if (!response.ok) {
+    let message = `Der Suchdienst antwortet mit Fehler ${response.status}.`;
     if (response.status === 401 || response.status === 403) {
-      throw new Error('Der API-Schlüssel wurde abgelehnt. Bitte oben über „Schlüssel“ prüfen.');
+      message = 'Der API-Schlüssel wurde abgelehnt. Bitte oben über „Schlüssel“ prüfen.';
+    } else if (response.status === 429) {
+      message = 'Zu viele Anfragen – bitte kurz warten und erneut versuchen.';
     }
-    if (response.status === 429) {
-      throw new Error('Zu viele Anfragen – bitte kurz warten und erneut versuchen.');
-    }
-    throw new Error(`Der Suchdienst antwortet mit Fehler ${response.status}.`);
+    const error = new Error(message);
+    error.status = response.status; // damit Aufrufer Schlüssel-/Kontingentfehler erkennen
+    throw error;
   }
   return response.json();
 }

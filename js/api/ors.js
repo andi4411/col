@@ -2,6 +2,9 @@
 
 import { CLIMB_SEARCH } from '../settings.js';
 
+// Zähler der Routing-Anfragen (für die Bauseite auffahrten-bauen.html: Tageskontingent im Blick behalten)
+export const orsUsage = { requests: 0 };
+
 // Mindestabstand zwischen zwei Anfragen (Minutenlimit des kostenlosen Zugangs)
 let lastRequestAt = 0;
 async function waitForTurn() {
@@ -22,6 +25,7 @@ async function waitForTurn() {
 //   avoidPolygons: GeoJSON-(Multi)Polygon – Gebiete, durch die die Route NICHT führen soll
 export async function routeWithElevation(config, points, orsProfile = 'cycling-road', { roundTrip = null, avoidPolygons = null } = {}) {
   await waitForTurn();
+  orsUsage.requests++;
   const body = {
     coordinates: points.map((p) => [p.lon, p.lat]),
     elevation: true,

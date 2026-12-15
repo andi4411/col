@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COL – Auffahrten vorab berechnen</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body.builder-page { display: block; height: auto; }
+    .builder { max-width: 960px; margin: 0 auto; padding: 20px 18px 60px; }
+    .builder h2 { margin-top: 0; }
+    .builder table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 12px 0; }
+    .builder th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); border-bottom: 2px solid var(--navy); padding: 6px 4px; }
+    .builder td { border-bottom: 1px solid var(--border); padding: 5px 4px; vertical-align: top; }
+    .builder .num { text-align: right; white-space: nowrap; }
+    .builder .button-row button { width: auto; }
+    .builder .log { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+    .builder .st-ok { color: #2f5a3a; font-weight: 600; }
+    .builder .st-none { color: var(--error); font-weight: 600; }
+    .builder .st-open { color: var(--muted); }
+    .builder .facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0; font-size: 0.92rem; }
+    .builder .facts b { font-size: 1.1rem; }
+    .builder .options { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin: 10px 0; }
+    .builder .options input[type=text] { min-width: 320px; }
+    .builder .table-wrap { max-height: 520px; overflow: auto; }
+  </style>
+</head>
+<body class="builder-page">
+  <header class="topbar"><h1>COL</h1><span class="tagline">Auffahrten vorab berechnen</span></header>
+  <main class="builder">
+    <h2>Auffahrten ab festen Startorten berechnen</h2>
+    <p>Diese Seite misst für jeden Pass mit festen Startorten
+      (<code>data/auffahrten-startpunkte.json</code>, <code>data/anstiege-liste.json</code>,
+      <code>data/startorte-wikipedia.json</code>) einmal alle Auffahrten – genau wie die Planung es sonst live tut
+      (echte Radroute von OpenRouteService mit Höhen, <strong>nichts wird geschätzt</strong>). Ergebnis ist die Datei
+      <code>data/auffahrten.json</code>; danach rechnet die Planung diese Pässe nicht mehr live.</p>
+    <p>Je Startpunkt 1 Routing-Anfrage, je Talort zusätzlich 1 Ortssuche. OpenRouteService erlaubt etwa
+      <strong>2.000 Routing-Anfragen am Tag</strong> (Ortssuche ca. 1.000). Der Stand wird im Browser gespeichert –
+      einfach jeden Tag wieder „Weiterrechnen“ drücken. Bei „Tageslimit erreicht“ hält die Seite sauber an.</p>
+
+    <div class="facts" id="a-facts"></div>
+    <p id="a-status" class="form-message" role="status">Lade …</p>
+
+    <div class="options">
+      <label>Fahrrad:
+        <select id="a-bike">
+          <option value="road">Rennrad (zuerst)</option>
+          <option value="gravel">Gravel</option>
+        </select>
+      </label>
+      <label>Nur diese Pässe (TextIDs, mit Komma):
+        <input type="text" id="a-only" placeholder="leer = alle offenen Pässe" autocomplete="off">
+      </label>
+    </div>
+    <div class="button-row">
+      <button type="button" id="a-run" class="primary" disabled>Weiterrechnen</button>
+      <button type="button" id="a-stop" disabled>Anhalten</button>
+      <button type="button" id="a-download" disabled>Datei herunterladen</button>
+      <button type="button" id="a-import">Vorhandene auffahrten.json einlesen</button>
+      <input type="file" id="a-file" accept=".json,application/json" hidden>
+      <button type="button" id="a-reset">Entwurf verwerfen</button>
+    </div>
+    <p class="optional">Nach dem Herunterladen die Datei <code>auffahrten.json</code> in den Ordner <code>data</code> des Projekts
+      legen (alte Datei ersetzen). Auch ein halb fertiger Stand ist brauchbar: Fehlende Pässe rechnet die Planung weiter live.
+      Ändern sich die Startorte eines Passes später, gilt er hier wieder als „offen“.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Pass</th><th>Quelle</th><th class="num">Startorte</th><th>Status</th><th class="num">Auffahrten</th><th>Bemerkung</th></tr></thead>
+        <tbody id="a-rows"></tbody>
+      </table>
+    </div>
+    <h3>Protokoll</h3>
+    <div id="a-log" class="log" aria-live="polite"></div>
+  </main>
+  <script type="module" src="js/anstiege/auffahrtenBuilder.js"></script>
+</body>
+</html>
