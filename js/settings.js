@@ -277,6 +277,12 @@ export const CLIMB_SIDES = {
   // Talort höchstens so weit von der Passhöhe (sonst gleichnamiger Ort woanders); ein fester Startpunkt auf deiner
   // Straße ersetzt „deine Anfahrt“, wenn er mind. diesen Anteil ihrer Höhenmeter hat.
   maxTownDistanceKm: 45,
+  // Entscheidung des Nutzers (15.12.2026): „lieber eine Auffahrt weniger, dafür richtig“. Andere Auffahrten gibt es
+  // nur noch ab festen Startorten aus Dateien (eigene Liste, Verzeichnis-Liste, data/startorte-wikipedia.json).
+  // Hat ein Berg keinen Eintrag, zeigt die App genau einen Anstieg (den vom Startort aus) und keinen Knopf.
+  guessDirections: false,      // true = alte Suche aus 6 Himmelsrichtungen + Sperrstellen wieder einschalten
+  useWikipediaLive: false,     // true = Talorte zusätzlich live aus Wikipedia holen, wenn kein Eintrag in den Dateien
+  useUncheckedWikipedia: false, // true = auch Einträge mit "pruefen": true aus startorte-wikipedia.json nutzen
   knownMinGainShare: 0.8,
   // Farben der Auffahrten (Karte und Liste), in dieser Reihenfolge
   colors: ['#e3b505', '#2a5590', '#2e9e5b', '#1b2a41', '#c2453a', '#8e5bb5'],

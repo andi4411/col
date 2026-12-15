@@ -103,14 +103,14 @@ export function renderClimbList(listElement, climbs, minRank, selected, handlers
 
     // Weitere Auffahrten (Seiten) dieses Anstiegs: Knopf + aufklappbare Auswahl
     const sidesInfo = handlers.sidesFor?.(climb);
-    if (handlers.onSides) {
+    if (handlers.onSides && (sidesInfo || handlers.canShowSides?.(climb) !== false)) {
       const sidesBtn = document.createElement('button');
       sidesBtn.type = 'button';
       sidesBtn.className = 'link-button climb-sides-btn';
       const count = sidesInfo?.sides?.length;
       sidesBtn.textContent = sidesInfo?.open
-        ? 'Auffahrten ausblenden ▴'
-        : count ? `${count} Auffahrt${count === 1 ? '' : 'en'} – andere wählen ▾` : 'Andere Auffahrten zeigen ▾';
+        ? (count > 1 ? 'Karte: wieder alle Anstiege ▴' : 'Auffahrten ausblenden ▴')
+        : count > 1 ? `${count} Auffahrten auf der Karte vergleichen ▾` : count ? 'Auffahrt auf der Karte zeigen ▾' : 'Andere Auffahrten zeigen ▾';
       sidesBtn.addEventListener('click', (event) => { event.preventDefault(); handlers.onSides(climb); });
       body.appendChild(sidesBtn);
     }
@@ -125,7 +125,8 @@ export function renderClimbList(listElement, climbs, minRank, selected, handlers
     show.addEventListener('click', () => handlers.onFocus(climb));
 
     item.append(checkbox, number, body, show);
-    if (sidesInfo?.open) item.appendChild(sidesPanel(climb, sidesInfo, handlers));
+    // Mehrere Auffahrten (feste Startorte, schon nach der Suche gemessen): Auswahl immer sichtbar
+    if (sidesInfo?.open || sidesInfo?.sides?.length > 1) item.appendChild(sidesPanel(climb, sidesInfo, handlers));
     listElement.appendChild(item);
   }
   return visible;
@@ -159,7 +160,7 @@ function sidesPanel(climb, info, handlers) {
   if (info.sides.length === 1) {
     const msg = document.createElement('div');
     msg.className = 'climb-sides-msg';
-    msg.textContent = 'Keine andere befahrbare Auffahrt gefunden – nur diese eine Straße führt hinauf.';
+    msg.textContent = 'Keine andere Auffahrt ab den bekannten Startorten gefunden – es bleibt bei dieser einen.';
     panel.appendChild(msg);
   }
 

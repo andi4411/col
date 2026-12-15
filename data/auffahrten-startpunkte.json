@@ -1,5 +1,9 @@
 {
   "_hinweis": "Feste Startpunkte für 'Andere Auffahrten' beim Planen (Reiter Planen). Schlüssel = TextID des Passes aus data/quaeldich-paesse.geojson. Je Auffahrt: 'name' (Anzeige 'ab …'), 'lat'/'lon' = genau dort beginnt der Anstieg, optional 'ueber' = Punkte [lat, lon] auf der gewünschten Straße, damit der Routenplaner nicht eine andere Straße nimmt. Länge, Höhenmeter und Steigung kommen immer aus der echten Radroute vom Startpunkt zur Passhöhe. Startpunkte vom Nutzer auf der Karte markiert (14.12.2026). Weitere Pässe einfach ergänzen. Für echte Pässe holt die App die Talorte zusätzlich automatisch aus Wikipedia; diese Liste ist für Berge ohne Talorte (z. B. Auerberg) oder um einen Startpunkt genau festzulegen.",
+  "hoher-peissenberg": [
+    { "name": "Hohenpeißenberg", "lat": 47.7965, "lon": 11.0043, "ueber": [[47.7977, 11.0158]] },
+    { "name": "Peißenberg (Waldstraße)", "lat": 47.78335, "lon": 11.04154, "ueber": [[47.79023, 11.04442], [47.79545, 11.05362], [47.79622, 11.03867], [47.79467, 11.03292]] }
+  ],
   "auerberg-pass": [
     { "name": "Bernbeuren", "lat": 47.7369, "lon": 10.7738, "ueber": [[47.73523, 10.75779]] },
     { "name": "Stötten a. Auerberg", "lat": 47.7373, "lon": 10.6936, "ueber": [[47.74092, 10.72153]] },

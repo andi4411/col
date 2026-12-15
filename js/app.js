@@ -10,7 +10,7 @@ import { routeRecordFromPlan, planFromRecord } from './logic/savedRoute.js';
 import { initLibrary, refreshLibrary, isFolderOpen, showOpenFolderOnMap } from './ui/library.js';
 import { searchPlaces, placeNameAt } from './api/geocode.js';
 import { findClimbs } from './logic/climbs.js';
-import { findClimbSides } from './logic/climbSides.js';
+import { findClimbSides, loadStartLists, hasKnownStarts } from './logic/climbSides.js';
 import { planRoundTrip } from './logic/roundtrip.js';
 import { renderRouteResult } from './ui/routeResult.js';
 import { renderClimbCards } from './ui/climbCards.js';
@@ -60,6 +60,8 @@ setupClimbSection();
 setupBikeChoice();
 setupTabs();
 initDirectory(map);
+// feste Startorte laden: nur Anstiege mit Eintrag bekommen den Knopf „Andere Auffahrten“
+loadStartLists().then(() => { if (state.climbs?.length) refreshClimbs(); });
 initLibrary({
   openRoute: openSavedRoute,
   showFolderMap: (entries) => {
@@ -365,6 +367,10 @@ async function runClimbSearch() {
     // Auswahl behalten, soweit die Anstiege noch dabei sind
     const ids = new Set(result.climbs.map((c) => c.id));
     state.selected = new Set([...state.selected].filter((id) => ids.has(id)));
+    // Pässe mit festen Startorten (Dateien) gleich ganz messen: alle Auffahrten ab den Startorten, in der
+    // Liste steht die ganze Auffahrt statt des abgeschnittenen Stücks aus der Suche (Wunsch des Nutzers,
+    // 15.12.2026: Hahntennjoch erschien als Kat. 3 mit 3,3 km, ganz ab Imst ist es HC mit 13,9 km).
+    await measureKnownSides((text) => setMessage(text, ''));
 
     $('climb-summary').textContent = summaryText(result);
     $('climb-section').hidden = false;
@@ -620,6 +626,7 @@ function refreshClimbs() {
       const entry = state.sides.get(climb.id);
       return entry ? { ...entry, open: state.openSidesId === climb.id } : null;
     },
+    canShowSides: (climb) => hasKnownStarts(climb),
     onSides: (climb) => toggleSides(climb),
     onPickSide: (climb, index) => pickSide(climb, index),
   });
@@ -627,6 +634,34 @@ function refreshClimbs() {
 }
 
 // ---------- Weitere Auffahrten eines Anstiegs ----------
+// Nach der Suche: für jeden Anstieg mit festen Startorten die Auffahrten berechnen (Zwischenspeicher hilft
+// bei der nächsten Suche). Fehler bei einem Pass → dieser bleibt wie aus der Suche, die anderen gehen weiter.
+async function measureKnownSides(onProgress) {
+  await loadStartLists();
+  const todo = state.climbs.filter((c) => hasKnownStarts(c));
+  for (let i = 0; i < todo.length; i++) {
+    const climb = todo[i];
+    const label = `Miss ganze Auffahrten (${i + 1} von ${todo.length}): ${climbName(climb)}`;
+    const entry = { original: climb, sides: null, chosen: 0, loading: true, error: null, message: label };
+    state.sides.set(climb.id, entry);
+    try {
+      entry.sides = await findClimbSides(config, climb, state.searchBikeType, (text) => onProgress(`${label} – ${text}`));
+      if (entry.sides.length === 0) throw new Error('keine Auffahrt');
+      // „deine Anfahrt“ (ggf. schon als ganze Auffahrt); liegt dein Start am Berg, die vollständigste
+      entry.chosen = entry.sides.findIndex((s) => s.isSearchSide);
+      if (entry.chosen < 0) entry.chosen = 0;
+      const pos = state.climbs.findIndex((c) => c.id === climb.id);
+      if (pos >= 0) state.climbs[pos] = entry.sides[entry.chosen];
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error;
+      state.sides.delete(climb.id); // bleibt wie aus der Suche, Knopf rechnet bei Bedarf neu
+      continue;
+    } finally {
+      entry.loading = false;
+    }
+  }
+}
+
 // Aufklappen: Auffahrten berechnen (einmal, dann aus dem Zwischenspeicher) und auf der Karte
 // nur diesen Anstieg zeigen – jede Auffahrt in ihrer Farbe. Zuklappen: wieder alle Anstiege.
 async function toggleSides(climb) {

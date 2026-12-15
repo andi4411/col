@@ -95,25 +95,50 @@ function viaApproach(a, p) {
   return a.line.some(([la, lo]) => distanceM(lat, lon, la, lo) <= CLIMB_SIDES.sameRoadToleranceM);
 }
 
-// Feste Startpunkte: eigene Liste (data/auffahrten-startpunkte.json) und Talorte aus der Liste des
-// Anstiege-Verzeichnisses (data/anstiege-liste.json). Einmal laden, dann im Speicher.
+// Feste Startpunkte: eigene Liste (data/auffahrten-startpunkte.json), Talorte aus der Liste des
+// Anstiege-Verzeichnisses (data/anstiege-liste.json) und Talorte aus den Wikipedia-Infoboxen
+// (data/startorte-wikipedia.json, einmal gebaut). Einmal laden, dann im Speicher.
 let startListsPromise = null;
-function loadStartLists() {
+let startLists = null;
+export function loadStartLists() {
   if (!startListsPromise) {
     const get = (url) => fetch(url, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-    startListsPromise = Promise.all([get('data/auffahrten-startpunkte.json'), get('data/anstiege-liste.json')])
-      .then(([points, directory]) => ({ points, towns: directory.auffahrten || {} }));
+    startListsPromise = Promise.all([get('data/auffahrten-startpunkte.json'), get('data/anstiege-liste.json'),
+      get('data/startorte-wikipedia.json')])
+      .then(([points, directory, wiki]) => {
+        startLists = { points, towns: directory.auffahrten || {}, wiki };
+        return startLists;
+      });
   }
   return startListsPromise;
 }
 
+// Wikipedia-Talorte eines Passes aus der Datei (ohne „eher kein Talort“; unsichere Zuordnungen nur auf Wunsch)
+function wikiTowns(lists, qid) {
+  const entry = qid && qid !== '_hinweis' ? lists.wiki[qid] : null;
+  if (!entry || (entry.pruefen && !CLIMB_SIDES.useUncheckedWikipedia)) return null;
+  const names = entry.auffahrten.filter((a) => !a.keinOrt).map((a) => a.ort);
+  return names.length ? names : null;
+}
+
+// Gibt es für diesen Anstieg feste Startorte? (Nur dann bietet die App „Andere Auffahrten“ an.)
+// Vor dem Laden der Listen (loadStartLists) immer false.
+export function hasKnownStarts(climb) {
+  if (CLIMB_SIDES.guessDirections) return true;
+  const qid = climb?.quaeldichId;
+  if (!startLists || !qid) return false;
+  return Boolean(startLists.points[qid]?.length || startLists.towns[qid]?.length || wikiTowns(startLists, qid));
+}
+
 // Auffahrten ab festen Startpunkten messen. Reihenfolge der Quellen:
 // 1. eigene Liste: genauer Punkt (+ Punkte auf der Straße); der Anstieg beginnt genau dort (fromStart)
-// 2. Talorte aus der Verzeichnis-Liste, sonst aus der Wikipedia-Infobox (ORT1, ORT2 …): Ort per Ortssuche,
+// 2. Talorte aus der Verzeichnis-Liste, sonst aus data/startorte-wikipedia.json (Wikipedia-Infobox ORT1, ORT2 …),
+//    live aus Wikipedia nur mit CLIMB_SIDES.useWikipediaLive: Ort per Ortssuche,
 //    dann die ganze Auffahrt wie bei der Suche (Fuß wird verfeinert, Ortsmitte liegt oft im flachen Tal)
 // Gleiche Straße zweimal (z. B. Talort = eigener Startpunkt) zählt einmal (der erste bleibt).
 async function knownStartSides(config, climb, bike, onProgress) {
-  const { points, towns } = await loadStartLists();
+  const lists = await loadStartLists();
+  const { points, towns } = lists;
   const qid = climb.quaeldichId;
   const result = [];
   const add = (side) => {
@@ -130,6 +155,10 @@ async function knownStartSides(config, climb, bike, onProgress) {
   let names = (qid && towns[qid]) || null;
   let source = 'directory';
   if (!names) {
+    names = wikiTowns(lists, qid);
+    source = 'wikipedia';
+  }
+  if (!names && CLIMB_SIDES.useWikipediaLive) {
     const wiki = await passValleyTowns(climb.name, { lat: climb.lat, lon: climb.lon }).catch(() => null);
     names = wiki?.towns || null;
     source = 'wikipedia';
@@ -226,14 +255,15 @@ async function measureFrom(config, climb, origin, bike, avoid = null, via = [], 
 export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE, onProgress = () => {}) {
   const bike = BIKE_TYPES[bikeType] || BIKE_TYPES[DEFAULT_BIKE_TYPE];
   const bikeKey = bikeType === 'road' ? '' : `${bikeType}:`;
-  const cacheKey = `sides:v10:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
+  const cacheKey = `sides:v11:${bikeKey}${climb.id}:${climb.lat.toFixed(4)},${climb.lon.toFixed(4)}`;
   let found = readCache(cacheKey);
 
   if (!found) {
     // Zuerst die festen Startpunkte (eigene Liste, Talorte aus Verzeichnis-Liste oder Wikipedia)
     found = await knownStartSides(config, climb, bike, onProgress);
-    const steps = CLIMB_SIDES.bearings;
-    const rounds = 1 + CLIMB_SIDES.blockRounds;
+    // Raten aus Himmelsrichtungen nur noch per Schalter (CLIMB_SIDES.guessDirections)
+    const steps = CLIMB_SIDES.guessDirections ? CLIMB_SIDES.bearings : [];
+    const rounds = CLIMB_SIDES.guessDirections ? 1 + CLIMB_SIDES.blockRounds : 0;
     for (let round = 0; round < rounds; round++) {
       // Sperrstellen: alle bisher bekannten Auffahrten (inkl. der aus der Suche)
       let avoid = null;
@@ -316,6 +346,23 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
     if (footOn(climb, s) && s.gainM < CLIMB_SIDES.fullerGainFactor * climb.gainM) return 3;
     return 0;
   };
+  // Feste Startorte vorhanden und kein Raten (Entscheidung des Nutzers, 15.12.2026): NUR ganze Auffahrten ab
+  // diesen Startorten, nie das abgeschnittene Stück aus der Suche (Piller Höhe: 2,1 km „deine Anfahrt“ statt
+  // ganz ab Wenns). Die Auffahrt auf deiner Straße zuerst („deine Anfahrt“); liegt keine darauf, zuerst die,
+  // deren Fuß deinem am nächsten liegt. Deine Straße ohne Startort fehlt dann – lieber weglassen als falsch.
+  if (!CLIMB_SIDES.guessDirections) {
+    const known = [];
+    for (const s of usable) if (s.startSource && !known.some((k) => sameRoad(k, s))) known.push(s);
+    if (known.length) {
+      const [fLat, fLon] = climb.line[0];
+      const footDist = (s) => distanceM(fLat, fLon, s.line[0][0], s.line[0][1]);
+      const mine = known.filter((s) => rank(s) > 0).sort((a, b) => rank(a) - rank(b) || b.gainM - a.gainM)[0];
+      const ordered = mine ? [mine, ...known.filter((s) => s !== mine)] : [...known].sort((a, b) => footDist(a) - footDist(b));
+      return decorate(ordered.slice(0, CLIMB_SIDES.maxSides).map((s) => (s === mine
+        ? { ...s, isSearchSide: true, extendsSearch: true, wholeAscent: true }
+        : { ...s, wholeAscent: true })));
+    }
+  }
   const knownOnYourRoad = fuller ? null : usable
     .filter((s) => s.startSource && s.gainM >= CLIMB_SIDES.knownMinGainShare * climb.gainM && rank(s) > 0)
     .sort((a, b) => rank(a) - rank(b) || b.gainM - a.gainM)[0];
@@ -331,7 +378,11 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
     sides.push(side);
   }
 
-  return sides.map((side, index) => {
+  return decorate(sides);
+
+  // Anzeige-Felder je Auffahrt (Farbe, Beschriftung, Kategorie) – Name, id, Quellen vom Anstieg
+  function decorate(list) {
+  return list.map((side, index) => {
     const [lat, lon] = side.line[0];
     const dir = directionWord({ lat: climb.lat, lon: climb.lon }, { lat, lon });
     const category = categoryFor(side.points);
@@ -353,4 +404,5 @@ export async function findClimbSides(config, climb, bikeType = DEFAULT_BIKE_TYPE
       sideLabel: `${side.isSearchSide ? 'deine Anfahrt' : 'von ' + dir}${side.footPlace ? ` · ab ${side.footPlace}` : (side.isSearchSide ? ` · von ${dir}` : '')}`,
     };
   });
+  }
 }
