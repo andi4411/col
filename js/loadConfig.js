@@ -2,6 +2,8 @@
 // Fehlt die Datei (z. B. nach frischem Herunterladen), nehmen wir die Vorlage
 // und merken uns, dass noch kein Schlüssel da ist.
 
+import { SHARED_ORS_KEY } from './sharedKey.js';
+
 const PLACEHOLDER = 'HIER_DEINEN_SCHLUESSEL_EINTRAGEN';
 
 // Standardwerte, falls sie in config.js (noch) nicht stehen
@@ -31,10 +33,16 @@ export async function loadConfig() {
   if (fileConfig.overpassUrl && !fileConfig.overpassUrls) {
     config.overpassUrls = [fileConfig.overpassUrl, ...DEFAULTS.overpassUrls.filter((u) => u !== fileConfig.overpassUrl)];
   }
-  // Online (ohne config.js) bringt jeder Nutzer seinen eigenen Schlüssel mit: er steht dann nur in
-  // seinem Browser (localStorage), nie in einer Datei. config.js hat Vorrang (eigener Rechner).
+  // Reihenfolge: config.js (eigener Rechner) → gemeinsamer Schlüssel aus sharedKey.js (online, Entscheidung
+  // des Nutzers 16.12.2026) → im Browser gespeicherter eigener Schlüssel (nur noch, falls sharedKey.js leer ist).
   let key = (config.orsApiKey || '').trim();
   let keySource = key !== '' && key !== PLACEHOLDER ? 'file' : null;
+  const shared = (SHARED_ORS_KEY || '').trim();
+  if (!keySource && shared) {
+    config.orsApiKey = shared;
+    key = shared;
+    keySource = 'shared';
+  }
   if (!keySource) {
     const stored = readBrowserKey();
     if (stored) {

@@ -134,7 +134,7 @@ function switchTab(name) {
 function showKeyWarning() {
   const box = $('key-warning');
   const openBtn = $('key-open');
-  if (keySource === 'file') return;
+  if (keySource === 'file' || keySource === 'shared') return; // Schlüssel ist schon da (config.js bzw. sharedKey.js)
   openBtn.hidden = false;
   openBtn.textContent = hasKey ? 'Schlüssel' : 'Schlüssel fehlt';
   openBtn.classList.toggle('missing', !hasKey);
